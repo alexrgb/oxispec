@@ -9526,3 +9526,34 @@ fn ignore_leaves_files_out_and_an_id_without_a_type_warns() {
     assert!(out.stdout.contains("docs/old.md"), "{}", out.stdout);
     assert_eq!(run(p, &["check"]).code, 0, "a warning is not a failure");
 }
+
+// verifies: REQ-IDS-0004.S1
+// verifies: REQ-IDS-0004.S2
+#[test]
+fn a_node_with_an_id_of_one_segment_is_shown_and_traced() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    assert_eq!(run(p, &["init", "--preset", "standard"]).code, 0);
+    let config = p.join(".oxispec/config.yaml");
+    let mut text = fs::read_to_string(&config).unwrap();
+    text.push_str("ids:\n  THREAT: 'T[0-9]+'\n");
+    fs::write(&config, text).unwrap();
+    fs::create_dir_all(p.join("docs")).unwrap();
+    fs::write(
+        p.join("docs/t.md"),
+        "---\nid: T06\ntype: threat\n---\n# Spoofing\n",
+    )
+    .unwrap();
+    fs::write(
+        p.join("docs/c.md"),
+        "---\nid: TC-A-0001\ntype: test-case\nlinks:\n  verifies: T06\n---\n# Test\n",
+    )
+    .unwrap();
+    assert_eq!(run(p, &["check"]).code, 0);
+    let out = run(p, &["show", "T06"]);
+    assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
+    assert!(out.stdout.contains("TC-A-0001"), "{}", out.stdout);
+    let out = run(p, &["trace", "T06"]);
+    assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
+    assert!(out.stdout.contains("docs/c.md"), "{}", out.stdout);
+}
