@@ -253,6 +253,61 @@ pub fn builtin() -> Vec<Profile> {
             &["Trigger", "Contingency"],
         ),
         record(
+            "user-story",
+            "user-story-standard",
+            "A user story: who wants what and why, with the rules and the acceptance criteria around it",
+            &[],
+            &["Story", "Acceptance criteria", "Rules", "Open questions"],
+        ),
+        record(
+            "use-case",
+            "use-case-standard",
+            "A use case: the actor, the main flow and what can go wrong",
+            &[],
+            &[
+                "Actor",
+                "Preconditions",
+                "Main flow",
+                "Alternative flows",
+                "Errors",
+            ],
+        ),
+        record(
+            "business-rule",
+            "business-rule-standard",
+            "A business rule: the rule in one sentence and where it applies",
+            &[],
+            &["Rule", "Applies to", "Exceptions"],
+        ),
+        record(
+            "open-question",
+            "open-question-standard",
+            "An open question: what is not known, who can answer and what waits for it",
+            &[],
+            &["Question", "Why it matters", "Who can answer", "Answer"],
+        ),
+        record(
+            "threat",
+            "threat-standard",
+            "A threat: who or what attacks, how, and what is done about it",
+            &[],
+            &["Threat", "Attack path", "Impact", "Mitigations"],
+        ),
+        record(
+            "epic",
+            "epic-standard",
+            "An epic: the goal, what is in and out, and the stories it holds",
+            &[],
+            &["Goal", "Scope", "Out of scope", "Stories"],
+        ),
+        record(
+            "statement",
+            "statement-standard",
+            "A numbered statement that needs no scenario: a business, non-functional or security requirement",
+            &[],
+            &["Statement", "Rationale", "Source"],
+        ),
+        record(
             "debt",
             "debt-standard",
             "The sections of `new debt`, none required",
@@ -808,6 +863,24 @@ fn superseded(graph: &Graph, out: &mut Vec<Finding>) {
 #[cfg(test)]
 mod tests_of_formats {
     use super::*;
+
+    // verifies: REQ-TYPES-0001.S2
+    #[test]
+    fn each_new_type_has_a_profile_that_requires_nothing() {
+        for ty in [
+            "user-story",
+            "use-case",
+            "business-rule",
+            "open-question",
+            "threat",
+            "epic",
+            "statement",
+        ] {
+            let p = builtin().into_iter().find(|p| p.ty == ty);
+            let p = p.unwrap_or_else(|| panic!("no profile for {ty}"));
+            assert!(p.sections.iter().all(|s| !s.required), "{ty}");
+        }
+    }
 
     #[test]
     fn the_requirement_profiles_have_a_style_and_a_template_that_passes_its_own_check() {
