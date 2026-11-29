@@ -82,9 +82,13 @@ pub fn trace_command(
         }
         bail!("no node with id {target}");
     };
+    // spec: REQ-TRACE-0010
+    // A node that `verifies` or `implements` this one counts like a test or a marker in code.
+    let from_nodes = oxispec_core::trace::from_links(&graph, true);
     let mine: Vec<&Annotation> = scan
         .annotations
         .iter()
+        .chain(from_nodes.iter())
         .filter(|a| id::base_of(&graph.canonical(&a.target)) == node.id)
         .collect();
     let implementers: Vec<&&Annotation> =
@@ -296,9 +300,9 @@ pub fn coverage_command(root: &Path, options: &CoverageOptions) -> Result<ExitCo
     } else {
         result.verified_percent()
     };
-    let below = options
-        .fail_under
-        .is_some_and(|min| result.implemented_percent() < min || scenario_percent < min);
+    let below = options.fail_under.is_some_and(|min| {
+        result.implemented_percent() < min || scenario_percent < min || result.nodes_percent() < min
+    });
     let failed =
         below || !result.findings.is_empty() || (options.require_pass && !failing.is_empty());
 
@@ -316,6 +320,10 @@ pub fn coverage_command(root: &Path, options: &CoverageOptions) -> Result<ExitCo
             "verified_percent": result.verified_percent(),
             "unverified": result.unverified,
             "unanchored_scenarios": result.unanchored_scenarios,
+            "nodes": result.nodes,
+            "nodes_verified": result.nodes_verified,
+            "nodes_percent": result.nodes_percent(),
+            "nodes_unverified": result.nodes_unverified,
             "findings": result.findings,
             "results": imported.as_ref().map(|found| json!({
                 "tests": found.tests.len(),
@@ -339,18 +347,48 @@ pub fn coverage_command(root: &Path, options: &CoverageOptions) -> Result<ExitCo
         }
         list("not implemented", &result.unimplemented, options.all);
         list("not verified", &result.unverified, options.all);
+        list(
+            "nodes nothing verifies",
+            &result.nodes_unverified,
+            options.all,
+        );
+        // spec: REQ-TRACE-0010
+        let share = |part: usize, whole: usize, percent: f64, word: &str| {
+            if whole == 0 {
+                "n/a".to_string()
+            } else {
+                format!("{part} {word} of {whole} ({percent:.0}%)")
+            }
+        };
         outln!(
-            "requirements: {} implemented of {} ({:.0}%)",
-            result.implemented,
-            result.requirements,
-            result.implemented_percent()
+            "requirements: {}",
+            share(
+                result.implemented,
+                result.requirements,
+                result.implemented_percent(),
+                "implemented"
+            )
         );
         outln!(
-            "scenarios:    {} verified of {} ({:.0}%)",
-            result.verified,
-            result.scenarios,
-            result.verified_percent()
+            "scenarios:    {}",
+            share(
+                result.verified,
+                result.scenarios,
+                result.verified_percent(),
+                "verified"
+            )
         );
+        if result.nodes > 0 {
+            outln!(
+                "stories, use cases, rules, statements: {}",
+                share(
+                    result.nodes_verified,
+                    result.nodes,
+                    result.nodes_percent(),
+                    "verified"
+                )
+            );
+        }
         if imported.is_some() {
             list("failing", &failing, options.all);
             list("no matching result", &no_result, options.all);

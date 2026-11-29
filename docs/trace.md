@@ -135,13 +135,14 @@ oxispec trace                       # every annotation found
 oxispec trace REQ-AUTH-0012         # code and tests for one node, scenario by scenario
 oxispec coverage                    # percentages, and what is missing
 oxispec coverage --status accepted  # a draft is not expected to be built yet
-oxispec coverage --fail-under 80    # exit 1 when either percentage is lower
+oxispec coverage --fail-under 80    # exit 1 when a percentage is lower
 oxispec coverage --json
 ```
 
 - **Requirements implemented**: requirements with at least one `spec:` that names them or one of their scenarios.
 - **Scenarios verified**: anchored scenarios that a `verifies` names. A `verifies` that names a requirement without a scenario covers all of its scenarios, which is coarser, so prefer the scenario ID.
 - **Scenarios without an anchor** cannot be named, so they are counted apart.
+- A node of the type `user-story`, `use-case`, `business-rule` or `statement` is covered when a node links to it with `verifies` (a `test-case` node, say); `coverage` counts them on a line of their own, lists those nothing verifies, and `trace` of such a node shows the verifying node. A line with nothing to measure says `n/a`, not 100% (`--json` keeps the number).
 - `coverage` exits with 1 on a reference to something that does not exist (below), or under `--fail-under`.
 
 ## New check codes
