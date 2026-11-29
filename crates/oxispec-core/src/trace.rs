@@ -391,7 +391,7 @@ pub fn scan_tree_with(root: &Path, config: &TraceConfig) -> Result<Scan, Error> 
 
 /// The `verifies` and `implements` links written in nodes (a test-case node,
 /// for example) count like annotations in code.
-fn from_links(graph: &Graph) -> Vec<Annotation> {
+pub fn from_links(graph: &Graph, at_origin: bool) -> Vec<Annotation> {
     let mut out = Vec::new();
     for node in &graph.nodes {
         for (name, kind) in [
@@ -403,7 +403,11 @@ fn from_links(graph: &Graph) -> Vec<Annotation> {
                     target: target.clone(),
                     kind,
                     path: node.path.clone(),
-                    line: 1,
+                    line: node
+                        .origin
+                        .as_ref()
+                        .filter(|_| at_origin)
+                        .map_or(1, |o| o.line),
                     symbol: None,
                     pattern: false,
                 });
@@ -429,7 +433,16 @@ pub struct Coverage {
     pub unanchored_scenarios: usize,
     /// References to nodes or scenarios that do not exist (E014, E015).
     pub findings: Vec<Finding>,
+    /// Nodes of the types a test is written for (see [`TESTED_TYPES`]).
+    pub nodes: usize,
+    pub nodes_verified: usize,
+    /// Nodes of those types that nothing verifies.
+    pub nodes_unverified: Vec<String>,
 }
+
+// spec: REQ-TRACE-0010
+/// Types of node that have no scenarios of their own and are covered when something `verifies` them.
+pub const TESTED_TYPES: &[&str] = &["user-story", "use-case", "business-rule", "statement"];
 
 fn percent(part: usize, whole: usize) -> f64 {
     if whole == 0 {
@@ -446,6 +459,10 @@ impl Coverage {
 
     pub fn verified_percent(&self) -> f64 {
         percent(self.verified, self.scenarios)
+    }
+
+    pub fn nodes_percent(&self) -> f64 {
+        percent(self.nodes_verified, self.nodes)
     }
 }
 
@@ -467,7 +484,7 @@ pub fn resolved(graph: &Graph, annotations: &[Annotation]) -> Vec<Annotation> {
 
 pub fn coverage(graph: &Graph, annotations: &[Annotation], status: Option<&str>) -> Coverage {
     let mut all = resolved(graph, annotations);
-    all.extend(from_links(graph));
+    all.extend(from_links(graph, false));
 
     let mut result = Coverage::default();
     let mut implemented = std::collections::HashSet::new();
@@ -510,6 +527,22 @@ pub fn coverage(graph: &Graph, annotations: &[Annotation], status: Option<&str>)
             result
                 .findings
                 .push(Finding::error(code, text).at(&a.path, Some(a.line)));
+        }
+    }
+
+    for node in graph
+        .nodes
+        .iter()
+        .filter(|n| TESTED_TYPES.contains(&n.ty.as_str()))
+    {
+        if status.is_some_and(|s| node.status.as_deref() != Some(s)) {
+            continue;
+        }
+        result.nodes += 1;
+        if verified.iter().any(|(base, _)| *base == node.id) {
+            result.nodes_verified += 1;
+        } else {
+            result.nodes_unverified.push(node.id.clone());
         }
     }
 
@@ -723,6 +756,35 @@ def test_idle(): pass
         assert_eq!(c.implemented, 1);
         assert_eq!(c.verified, 3);
         assert!(c.unverified.is_empty());
+    }
+
+    // verifies: REQ-TRACE-0010.S1
+    // verifies: REQ-TRACE-0010.S2
+    #[test]
+    fn a_node_that_verifies_a_story_covers_it() {
+        let nodes = [
+            (
+                "s1.md",
+                "---\nid: US-A-0001\ntype: user-story\n---\n# One\n",
+            ),
+            (
+                "s2.md",
+                "---\nid: US-A-0002\ntype: user-story\n---\n# Two\n",
+            ),
+            (
+                "t.md",
+                "---\nid: TC-A-0001\ntype: test-case\nlinks:\n  verifies: US-A-0001\n---\n# Test\n",
+            ),
+        ];
+        let g = Graph::from_nodes(
+            nodes
+                .iter()
+                .filter_map(|(p, t)| parse_file_text(Path::new(p), t).0)
+                .collect(),
+        );
+        let c = coverage(&g, &[], None);
+        assert_eq!((c.nodes, c.nodes_verified), (2, 1));
+        assert_eq!(c.nodes_unverified, vec!["US-A-0002".to_string()]);
     }
 
     #[test]

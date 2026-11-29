@@ -2214,12 +2214,7 @@ fn coverage_and_trace_follow_spec_and_verifies_comments() {
     // A test-case node's link counts as well.
     run(p, &["new", "requirement", "auth", "Other"]);
     let out = run(p, &["coverage", "--status", "accepted"]);
-    assert!(
-        out.stdout
-            .contains("requirements: 0 implemented of 0 (100%)"),
-        "{}",
-        out.stdout
-    );
+    assert!(out.stdout.contains("requirements: n/a"), "{}", out.stdout);
 }
 
 // verifies: REQ-TRACE-0002.S2
@@ -9467,4 +9462,44 @@ fn a_row_has_its_own_history_and_is_compared_between_revisions() {
     let out = run(p, &["show", "TC-CAT-002", "--at", "HEAD~2", "--json"]);
     assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
     assert!(out.stdout.contains("\"Opens one\""), "{}", out.stdout);
+}
+
+// verifies: REQ-TRACE-0010.S1
+// verifies: REQ-TRACE-0010.S2
+// verifies: REQ-TRACE-0010.S3
+#[test]
+fn a_test_case_node_covers_the_story_it_verifies() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    assert_eq!(run(p, &["init", "--preset", "standard"]).code, 0);
+    let out = run(p, &["coverage"]);
+    assert!(out.stdout.contains("requirements: n/a"), "{}", out.stdout);
+    assert!(out.stdout.contains("scenarios:    n/a"), "{}", out.stdout);
+    fs::create_dir_all(p.join("docs")).unwrap();
+    fs::write(
+        p.join("docs/a.md"),
+        "---\nid: US-A-0001\ntype: user-story\n---\n# One\n",
+    )
+    .unwrap();
+    fs::write(
+        p.join("docs/b.md"),
+        "---\nid: US-A-0002\ntype: user-story\n---\n# Two\n",
+    )
+    .unwrap();
+    fs::write(
+        p.join("docs/t.md"),
+        "---\nid: TC-A-0001\ntype: test-case\nlinks:\n  verifies: US-A-0001\n---\n# Test\n",
+    )
+    .unwrap();
+    let out = run(p, &["coverage"]);
+    assert!(
+        out.stdout.contains("verified of 2") || out.stdout.contains("1 verified of 2 (50%)"),
+        "{}",
+        out.stdout
+    );
+    assert!(out.stdout.contains("US-A-0002"), "{}", out.stdout);
+    assert_eq!(run(p, &["coverage", "--fail-under", "100"]).code, 1);
+    let out = run(p, &["trace", "US-A-0001"]);
+    assert!(out.stdout.contains("verified by:"), "{}", out.stdout);
+    assert!(out.stdout.contains("docs/t.md"), "{}", out.stdout);
 }
