@@ -256,6 +256,10 @@ pub const CODES: &[(&str, &str)] = &[
         "W030",
         "A row of a table that `sources:` reads has no ID, so it is not a node",
     ),
+    (
+        "W031",
+        "Frontmatter has an `id` but no `type`, so the file is not a node",
+    ),
     ("I001", "A link to another project is not checked"),
     (
         "I002",

@@ -341,7 +341,18 @@ fn fingerprint(root: &Path, found: &[(PathBuf, String)]) -> Option<u64> {
     Some(u64::from_le_bytes(digest.as_bytes()[..8].try_into().ok()?))
 }
 
+// spec: REQ-FORMAT-0010
 fn walk(root: &Path) -> Vec<(PathBuf, String)> {
+    let skipped = crate::config::load(root)
+        .ok()
+        .filter(|c| !c.ignore.is_empty())
+        .and_then(|c| {
+            let mut builder = ignore::overrides::OverrideBuilder::new("/");
+            for glob in &c.ignore {
+                builder.add(glob).ok()?;
+            }
+            builder.build().ok()
+        });
     // A folder with a project of its own (a product) is not walked: its documents are its own.
     let top = root.to_path_buf();
     let walker = ignore::WalkBuilder::new(root)
@@ -362,6 +373,12 @@ fn walk(root: &Path) -> Vec<(PathBuf, String)> {
         // Paths are kept with `/` separators on every platform, so output and
         // JSON look the same everywhere and match what git reports.
         let key = key_of(path.strip_prefix(root).unwrap_or(path));
+        if skipped
+            .as_ref()
+            .is_some_and(|o| o.matched(&key, false).is_whitelist())
+        {
+            continue;
+        }
         found.push((path.to_path_buf(), key));
     }
     found

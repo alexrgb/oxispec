@@ -4,7 +4,7 @@ How OxiSpec reads your files. This describes what `oxispec check` accepts today.
 
 ## Nodes
 
-A **node** is a markdown file that starts with YAML frontmatter containing an `id` and a `type`. Files without frontmatter, or with frontmatter that has neither key, are ignored, so READMEs and site pages can live next to specs. A file with only one of the two keys is an error.
+A **node** is a markdown file that starts with YAML frontmatter containing an `id` and a `type`. Files without frontmatter, or with frontmatter that has neither key, are ignored, so READMEs and site pages can live next to specs. A file with a `type` and no `id` is an error (E003). A file with an `id` and no `type` is not a node and gets a warning (W031), because documents written before oxispec often have an `id` of their own. `ignore:` in the config lists globs of files that are not read at all, such as templates.
 
 ```markdown
 ---
@@ -215,6 +215,7 @@ ids:                        # optional: IDs of your own shape need no node, see 
   TC: 'TC-[A-Z]+-[0-9]+'
 external:                   # optional: IDs of another system, with an optional link, see trace.md
   KAN: { pattern: 'KAN-[0-9]+', url: 'https://example.atlassian.net/browse/{id}' }
+ignore: ['docs/_templates/**', 'docs/drafts/*.md']   # optional: markdown files that are not read as nodes
 sources:                    # optional: rows of tables are nodes, see trace.md
   - files: 'docs/*/test-cases.md'
     table: { id: 1, id_pattern: 'TC-[A-Z]+-[0-9]+', type: test-case, title: 2, links: { verifies: 3 } }
@@ -268,7 +269,7 @@ Codes are stable. A code is never reused.
 |---|---|---|
 | E001 | error | Two nodes have the same ID |
 | E002 | error | A link points to a node that does not exist |
-| E003 | error | Frontmatter has `id` or `type`, but not both |
+| E003 | error | Frontmatter has a `type` but no `id` |
 | E004 | error | `supersedes` links form a cycle |
 | E005 | error | An ID is not valid (a node ID, or a link target) |
 | E006 | error | A requirement has no scenario |
@@ -338,6 +339,7 @@ Codes are stable. A code is never reused.
 | W028 | warning | A change set is merged but some of its tasks are still open |
 | W029 | warning | The requirements of one domain are in more than one folder |
 | W030 | warning | A row of a table that `sources:` reads has no ID, so it is not a node |
+| W031 | warning | Frontmatter has an `id` but no `type`, so the file is not a node. Add `type:`, or list the file under `ignore:` |
 | I001 | info | A link to another project is not checked. Shown with `--verbose`. A link `product:ID` to a project of the same workspace is checked, see [getting started](guide/getting-started.md#a-platform-and-the-products-that-depend-on-it). |
 | I002 | info | A claim says nothing that another claim does not already say. Shown with `--verbose`. |
 

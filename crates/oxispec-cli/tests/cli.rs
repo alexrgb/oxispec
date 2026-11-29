@@ -9503,3 +9503,26 @@ fn a_test_case_node_covers_the_story_it_verifies() {
     assert!(out.stdout.contains("verified by:"), "{}", out.stdout);
     assert!(out.stdout.contains("docs/t.md"), "{}", out.stdout);
 }
+
+// verifies: REQ-FORMAT-0010.S1
+// verifies: REQ-FORMAT-0010.S2
+#[test]
+fn ignore_leaves_files_out_and_an_id_without_a_type_warns() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    assert_eq!(run(p, &["init", "--preset", "standard"]).code, 0);
+    fs::create_dir_all(p.join("docs/_templates")).unwrap();
+    fs::write(p.join("docs/_templates/t.md"), "---\nid: ADR-NNNN\n---\n").unwrap();
+    fs::write(p.join("docs/old.md"), "---\nid: ADR-0100\n---\n# Old\n").unwrap();
+    let out = run(p, &["check", "--json"]);
+    assert!(out.stdout.contains("W031"), "{}", out.stdout);
+    assert!(out.stdout.contains("_templates"), "{}", out.stdout);
+    let config = p.join(".oxispec/config.yaml");
+    let mut text = fs::read_to_string(&config).unwrap();
+    text.push_str("ignore: ['docs/_templates/**']\n");
+    fs::write(&config, text).unwrap();
+    let out = run(p, &["check", "--json", "--no-cache"]);
+    assert!(!out.stdout.contains("_templates"), "{}", out.stdout);
+    assert!(out.stdout.contains("docs/old.md"), "{}", out.stdout);
+    assert_eq!(run(p, &["check"]).code, 0, "a warning is not a failure");
+}
