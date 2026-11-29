@@ -62,7 +62,11 @@ fn canonical_target(
     nodes: &[Node],
 ) -> String {
     let Some(parsed) = id::parse(target) else {
-        return target.to_string();
+        // An alias of the project's own shape (`T06`) is not an ID of the usual form.
+        return by_alias
+            .get(target)
+            .filter(|_| !by_id.contains_key(target))
+            .map_or_else(|| target.to_string(), |&p| nodes[p].id.clone());
     };
     if parsed.namespace.is_some() || by_id.contains_key(parsed.base) {
         return target.to_string();

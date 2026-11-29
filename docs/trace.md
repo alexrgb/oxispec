@@ -65,6 +65,7 @@ external:
 - `oxispec trace TC-CAT-1200` says the ID has no node of its own and lists the tests and code that name it. With `--json` it gives `node: false`, `kind`, `external`, `url` and `mentioned_by`.
 - `external` is for another system. An ID is shown as text. A link is built only when `url` is given, with `{id}` in it and `http://` or `https://` at its start. oxispec never fetches the status of an item.
 - A range stands for the IDs between its ends: `TC-CAT-1200..1212` or `TC-CAT-1200..TC-CAT-1212`, with leading zeros kept. It works in a test title found by `trace.test_ids` and in a link of a node, and a range that runs backwards, mixes prefixes or has more than 1000 IDs is not read as one.
+- An ID that matches a pattern may also be the ID or an alias of a node, even with one segment (`T06`, `LLM08`; the usual form needs two). A link to it then counts as a link to the node, so `show`, `trace` and `coverage` work on it. An ID that matches no pattern keeps the rule: letters and digits in segments separated by hyphens, at least two.
 - A pattern that is not a valid regular expression, or a `url` without `{id}`, stops oxispec with the key it is in.
 
 This does not make a node. For a type, a title, fields and links from the columns of a table, use `sources:`.

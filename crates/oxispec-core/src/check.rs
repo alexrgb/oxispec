@@ -40,7 +40,7 @@ fn run_checks(graph: &Graph) -> Vec<Finding> {
         .and_then(|p| p.style)
         .is_none_or(crate::styles::Style::needs_normative);
     for node in &graph.nodes {
-        node_format(node, &mut findings);
+        node_format(graph, node, &mut findings);
         links(graph, node, &mut findings);
         if node.ty == "requirement" {
             requirements(node, &mut findings, normative);
@@ -86,8 +86,13 @@ pub enum LinkResolution {
 
 pub fn resolve_link(graph: &Graph, target: &str) -> LinkResolution {
     let Some(parsed) = id::parse(target) else {
+        // spec: REQ-IDS-0004
         return if graph.refs().matches(target) {
-            LinkResolution::Reference
+            if graph.get(target).is_some() {
+                LinkResolution::Ok
+            } else {
+                LinkResolution::Reference
+            }
         } else {
             LinkResolution::Invalid
         };
@@ -142,8 +147,22 @@ fn aliases(graph: &Graph, out: &mut Vec<Finding>) {
     let mut claimed: HashMap<&str, &Node> = HashMap::new();
     for n in &graph.nodes {
         for alias in &n.aliases {
+            let own_shape = graph.refs().matches(alias);
             let message = match id::parse(alias) {
                 Some(p) if p.namespace.is_none() && p.child.is_none() => {
+                    if graph.nodes.iter().any(|o| o.id == *alias) {
+                        format!("alias {alias} is the ID of another node")
+                    } else if let Some(first) = claimed.get(alias.as_str()) {
+                        if first.id == n.id {
+                            continue;
+                        }
+                        format!("alias {alias} is also an alias of {}", first.id)
+                    } else {
+                        claimed.insert(alias, n);
+                        continue;
+                    }
+                }
+                _ if own_shape => {
                     if graph.nodes.iter().any(|o| o.id == *alias) {
                         format!("alias {alias} is the ID of another node")
                     } else if let Some(first) = claimed.get(alias.as_str()) {
@@ -167,9 +186,11 @@ fn aliases(graph: &Graph, out: &mut Vec<Finding>) {
     }
 }
 
-fn node_format(node: &Node, out: &mut Vec<Finding>) {
+fn node_format(graph: &Graph, node: &Node, out: &mut Vec<Finding>) {
     match id::parse(&node.id) {
         Some(p) if p.namespace.is_none() && p.child.is_none() => {}
+        // spec: REQ-IDS-0004
+        _ if graph.refs().matches(&node.id) => {}
         _ => out.push(
             Finding::error(
                 "E005",
@@ -682,6 +703,28 @@ mod tests {
         assert_eq!(codes(&graph(&[("r.md", &dup)])), vec!["E010"]);
         let bad = REQ_ANCHORS.replace("{#S2}", "{#bad-id}");
         assert_eq!(codes(&graph(&[("r.md", &bad)])), vec!["E011"]);
+    }
+
+    // verifies: REQ-IDS-0004.S1
+    // verifies: REQ-IDS-0004.S2
+    #[test]
+    fn an_id_of_the_projects_own_shape_may_have_one_segment() {
+        let threat = "---\nid: T06\ntype: threat\naliases: [LLM08]\n---\n# Threat\n";
+        let test = "---\nid: TC-A-0001\ntype: test-case\nlinks:\n  verifies: T06\n---\n";
+        let files = [("t.md", threat), ("c.md", test)];
+        let plain = graph(&files);
+        assert!(codes(&plain).contains(&"E005"), "{:?}", check(&plain));
+        let shaped = with_refs(
+            graph(&files),
+            &[("THREAT", "T[0-9]+"), ("LLM", "LLM[0-9]+")],
+        );
+        assert!(codes(&shaped).is_empty(), "{:?}", check(&shaped));
+        assert_eq!(shaped.canonical("LLM08"), "T06");
+        assert_eq!(
+            resolve_link(&shaped, "T06"),
+            LinkResolution::Ok,
+            "a link to a node of that shape is a link to a node"
+        );
     }
 
     // verifies: REQ-TYPES-0001.S1
