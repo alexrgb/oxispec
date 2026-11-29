@@ -223,6 +223,7 @@ impl Node {
     }
 }
 
+// spec: REQ-TYPES-0001
 /// Node types known to this version. Others get a warning, not an error,
 /// because later modules add types.
 pub const KNOWN_TYPES: &[&str] = &[
@@ -248,6 +249,13 @@ pub const KNOWN_TYPES: &[&str] = &[
     "risk",
     "test-plan",
     "entity",
+    "user-story",
+    "use-case",
+    "business-rule",
+    "open-question",
+    "threat",
+    "epic",
+    "statement",
 ];
 
 /// Link kinds known to this version (design section 4). Others get a
@@ -272,4 +280,5 @@ pub const KNOWN_LINK_KINDS: &[&str] = &[
     "mitigated-by",
     "covers",
     "about",
+    "relates-to",
 ];

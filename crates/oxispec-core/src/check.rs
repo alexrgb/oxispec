@@ -16,7 +16,7 @@
 //! E025 to E027, W009, W010: the architecture model, see `architecture`
 //! W001 unknown node type  W004 unknown link kind    I001 external reference, not checked
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::change;
 use crate::finding::{Finding, Severity};
@@ -32,6 +32,7 @@ fn run_checks(graph: &Graph) -> Vec<Finding> {
     let mut findings = graph.findings.clone();
     duplicates(graph, &mut findings);
     aliases(graph, &mut findings);
+    link_kinds(graph, &mut findings);
     // A user story has no SHALL; the other styles do.
     let normative = graph
         .formats
@@ -190,23 +191,48 @@ fn node_format(node: &Node, out: &mut Vec<Finding>) {
     }
 }
 
+// spec: REQ-TYPES-0002
+/// An unknown link kind is one finding for the project, at the first node that uses it, with the
+/// number of nodes and the first few of them, so a project that uses a kind of its own is told once.
+fn link_kinds(graph: &Graph, out: &mut Vec<Finding>) {
+    let mut seen: BTreeMap<&str, Vec<&Node>> = BTreeMap::new();
+    for node in &graph.nodes {
+        for kind in node.links.keys() {
+            if !KNOWN_LINK_KINDS.contains(&kind.as_str()) {
+                seen.entry(kind).or_default().push(node);
+            }
+        }
+    }
+    for (kind, nodes) in seen {
+        let first = nodes[0];
+        let names: Vec<&str> = nodes.iter().take(3).map(|n| n.id.as_str()).collect();
+        let used = if nodes.len() == 1 {
+            format!("used by {}", names[0])
+        } else {
+            format!(
+                "used by {} nodes, among them {}",
+                nodes.len(),
+                names.join(", ")
+            )
+        };
+        out.push(
+            Finding::warning(
+                "W004",
+                format!(
+                    "unknown link kind `{kind}` ({used}; known: {})",
+                    KNOWN_LINK_KINDS.join(", ")
+                ),
+            )
+            .at(&first.path, Some(1))
+            .node(&first.id),
+        );
+    }
+}
+
 // spec: REQ-FORMAT-0003
 // spec: REQ-LINK-0003
 fn links(graph: &Graph, node: &Node, out: &mut Vec<Finding>) {
     for (kind, targets) in &node.links {
-        if !KNOWN_LINK_KINDS.contains(&kind.as_str()) {
-            out.push(
-                Finding::warning(
-                    "W004",
-                    format!(
-                        "unknown link kind `{kind}` (known: {})",
-                        KNOWN_LINK_KINDS.join(", ")
-                    ),
-                )
-                .at(&node.path, Some(1))
-                .node(&node.id),
-            );
-        }
         let targets = targets
             .iter()
             .flat_map(|t| crate::refs::expand_range(t).unwrap_or_else(|| vec![t.clone()]));
@@ -656,6 +682,48 @@ mod tests {
         assert_eq!(codes(&graph(&[("r.md", &dup)])), vec!["E010"]);
         let bad = REQ_ANCHORS.replace("{#S2}", "{#bad-id}");
         assert_eq!(codes(&graph(&[("r.md", &bad)])), vec!["E011"]);
+    }
+
+    // verifies: REQ-TYPES-0001.S1
+    #[test]
+    fn the_kinds_of_document_a_product_team_writes_are_known_types() {
+        for ty in [
+            "user-story",
+            "use-case",
+            "business-rule",
+            "open-question",
+            "threat",
+            "epic",
+            "statement",
+        ] {
+            let text = format!("---\nid: DOC-A-0001\ntype: {ty}\n---\n# Thing\n");
+            assert!(codes(&graph(&[("d.md", &text)])).is_empty(), "{ty}");
+        }
+    }
+
+    // verifies: REQ-TYPES-0002.S1
+    #[test]
+    fn relates_to_is_a_known_link_kind() {
+        let adr = adr_with_link("relates-to", "REQ-A-0010");
+        let g = graph(&[("r.md", REQ_ANCHORS), ("a.md", &adr)]);
+        assert!(codes(&g).is_empty(), "{:?}", check(&g));
+    }
+
+    // verifies: REQ-TYPES-0002.S2
+    #[test]
+    fn an_unknown_link_kind_used_by_many_nodes_is_one_finding() {
+        let a = adr_with_link("frobnicates", "REQ-A-0010");
+        let b = a.replace("ADR-0002", "ADR-0003");
+        let c = a.replace("ADR-0002", "ADR-0004");
+        let g = graph(&[
+            ("r.md", REQ_ANCHORS),
+            ("a.md", &a),
+            ("b.md", &b),
+            ("c.md", &c),
+        ]);
+        let found: Vec<_> = check(&g).into_iter().filter(|f| f.code == "W004").collect();
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].message.contains("3 nodes"), "{}", found[0].message);
     }
 
     #[test]

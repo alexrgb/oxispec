@@ -29,7 +29,7 @@ The system MUST expire admin sessions after 15 minutes of inactivity.
 | Key | Meaning |
 |---|---|
 | `id` | Required. Never changes and is never reused. |
-| `type` | Required. `requirement`, `adr`, `decision`, `test-case`, `standard`, `api`, `state-machine`, `diagram`, `term`, `change`, `system`, `container`, `component`, `person`, `deployment-environment`, `release`, `debt`, `prd`, `risk`, `test-plan` or `entity`. Other types give a warning, because later modules add types. |
+| `type` | Required. `requirement`, `adr`, `decision`, `test-case`, `standard`, `api`, `state-machine`, `diagram`, `term`, `change`, `system`, `container`, `component`, `person`, `deployment-environment`, `release`, `debt`, `prd`, `risk`, `test-plan`, `entity`, `user-story`, `use-case`, `business-rule`, `open-question`, `threat`, `epic` or `statement`. Other types give a warning, because later modules add types. |
 | `status` | Optional, free text for now, for example `draft` or `accepted`. |
 | `owner` | Optional, free text for now. |
 | `approved_by`, `approved_on` | Set on [change sets](#change-sets) when they are approved. A name, and a date as `YYYY-MM-DD`. |
@@ -85,6 +85,7 @@ oxispec link REQ-AUTH-0001 decided-by ADR-0001
 | `decided-by` | This node follows that decision |
 | `supersedes` | This node replaces that one. Cycles are errors. |
 | `refines` | This node adds detail to that one |
+| `relates-to` | The neutral kind: the two are connected and nothing more is said. Use a more exact kind when one fits |
 | `governed-by` | This node follows that standard |
 | `describes` | This diagram or document describes that node |
 | `overrides` | This node deliberately overrides that one |
@@ -310,7 +311,7 @@ Codes are stable. A code is never reused.
 | W001 | warning | Unknown node type |
 | W002 | warning | Frontmatter is not valid YAML, so the file was skipped. The finding is at the line of the error and says when a value needs quotes (a title with `: ` in it) |
 | W003 | warning | A file could not be read |
-| W004 | warning | Unknown link kind |
+| W004 | warning | Unknown link kind. Reported once for the project, with the number of nodes that use it |
 | W005 | warning | A `should` claim cannot hold in a context where other claims apply |
 | W006 | warning | A claim never applies, because its scope can never hold |
 | W007 | warning | A state cannot be reached from the initial state |
