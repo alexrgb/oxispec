@@ -1,0 +1,19 @@
+---
+id: REQ-FORMAT-0010
+type: requirement
+status: accepted
+date: 2026-11-30
+links:
+  decided-by:
+    - ADR-0006
+---
+### Requirement: Files can be left out, and an id without a type is a warning
+The system SHALL not read a markdown file that matches a glob of `ignore:` in the config, and SHALL report a file that has an `id` and no `type` as the warning W031 that says to add a `type` or list the file under `ignore:`.
+
+#### Scenario: A template that is listed {#S1}
+- **WHEN** `ignore: ['docs/_templates/**']` is in the config and a file there has front matter that is not a node
+- **THEN** the file is not read and no finding is reported for it
+
+#### Scenario: An id without a type {#S2}
+- **WHEN** a file has an `id` and no `type`
+- **THEN** it is not a node and W031 is reported, which says to add `type:` or to use `ignore:`

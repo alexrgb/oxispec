@@ -161,6 +161,10 @@ pub struct Config {
     /// IDs of another system, such as Jira keys, by name. See `refs`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub external: BTreeMap<String, crate::refs::ExternalConfig>,
+    /// Markdown files that are not read as nodes, by glob from the project folder: templates,
+    /// drafts, notes that happen to start with front matter.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ignore: Vec<String>,
     /// Documents whose tables hold nodes, one row each. See `sources`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sources: Vec<crate::sources::SourceConfig>,
@@ -268,6 +272,7 @@ impl Config {
             domains: BTreeMap::new(),
             ids: BTreeMap::new(),
             sources: Vec::new(),
+            ignore: Vec::new(),
             external: BTreeMap::new(),
             docs_dir: DEFAULT_DOCS_DIR.to_string(),
         }

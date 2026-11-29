@@ -504,9 +504,18 @@ pub fn parse_file_text(path: &Path, text: &str) -> (Option<Node>, Vec<Finding>) 
     if fm.id.is_none() && fm.ty.is_none() {
         return (None, Vec::new());
     }
+    let fm_has_id = fm.id.is_some() && fm.ty.is_none();
     let (Some(id), Some(ty)) = (fm.id, fm.ty) else {
-        let f = Finding::error("E003", "frontmatter needs both `id` and `type`").at(path, Some(1));
-        return (None, vec![f]);
+        // spec: REQ-FORMAT-0010
+        let f = if fm_has_id {
+            Finding::warning(
+                "W031",
+                "frontmatter has an `id` but no `type`, so the file is not a node: add `type:`, or list the file under `ignore:` in the config",
+            )
+        } else {
+            Finding::error("E003", "frontmatter needs both `id` and `type`")
+        };
+        return (None, vec![f.at(path, Some(1))]);
     };
     let requirements = if ty == "requirement" {
         parse_requirements(body, consumed)
@@ -687,10 +696,19 @@ mod tests {
 
     // verifies: REQ-FORMAT-0001.S3
     #[test]
-    fn missing_type_is_an_error() {
-        let (node, findings) = parse_file_text(Path::new("p.md"), "---\nid: REQ-A-1\n---\n");
+    fn a_type_without_an_id_is_an_error() {
+        let (node, findings) = parse_file_text(Path::new("p.md"), "---\ntype: adr\n---\n");
         assert!(node.is_none());
         assert_eq!(findings[0].code, "E003");
+    }
+
+    // verifies: REQ-FORMAT-0010.S2
+    #[test]
+    fn an_id_without_a_type_is_a_warning_that_says_what_to_do() {
+        let (node, findings) = parse_file_text(Path::new("p.md"), "---\nid: REQ-A-1\n---\n");
+        assert!(node.is_none());
+        assert_eq!(findings[0].code, "W031");
+        assert!(findings[0].message.contains("ignore"));
     }
 
     #[test]
