@@ -32,6 +32,8 @@ oxispec import apply                          # write it, remove the plan
 
 By default a spec becomes a requirement, an open change (proposal, design, tasks, spec deltas) becomes a draft change set, and design notes next to a spec become a change set; archived changes are skipped, unless the plan is started with `--include-archive`: then each one is a change set that is `merged`, with `approved_by: OpenSpec archive` (the archive is where OpenSpec records that a change was accepted, so no person is named) and `approved_on` from the date in the folder name. Nothing is written before `apply`. If you ran `import specs` or `import apply` first, the plan lists what was written as skipped, so it is not written twice.
 
+Documents that are not in the format of another tool, such as stories and test cases written in tables with IDs of their own, are not read by `import`. The `oxispec-adopt-docs` skill has an agent read them, decide with you what each kind becomes and which columns are links, write the nodes, and list what the documents get wrong.
+
 An AI agent can do this with you: the `oxispec-import-specs` skill makes it propose, ask about each item and show the drafts, and apply only after your yes.
 
 After an import, `oxispec list --type requirement --domain carousels` lists the requirements of one domain (the part of the ID between `REQ-` and the number), and `oxispec show ID --text` prints a node's text. To read everything about one functionality, use `oxispec read authentication` (the folder of the requirements, or the domain of their IDs such as `AUTH`; `oxispec read` alone lists them): every requirement with its scenarios on one page, then the change sets still open for it. `--status accepted` keeps one status and `--json` gives the same as data.

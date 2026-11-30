@@ -166,6 +166,12 @@ pub const SKILLS: &[Skill] = &[
         body: include_str!("../skills/import-specs.md"),
     },
     Skill {
+        name: "oxispec-adopt-docs",
+        description: "Make the documents a team already wrote (stories, test cases, ADRs, rules, questions) into OxiSpec nodes with explicit links, deciding with the person what each kind is and what each column means, and reporting what the documents get wrong. Use when a project has documents with IDs of its own and no nodes.",
+        requires: &["core"],
+        body: include_str!("../skills/adopt-docs.md"),
+    },
+    Skill {
         name: "oxispec-review-change",
         description: "Review a branch or pull request that changes specs or traced code: new findings, graph differences, affected nodes, suspect links. Use when asked to review a change.",
         requires: &["core"],
