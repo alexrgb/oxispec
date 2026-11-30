@@ -213,6 +213,7 @@ trace:
   test_ids: ['TC-[A-Z]+-[0-9]+']   # optional: IDs in test titles count as `verifies`, see trace.md
 ids:                        # optional: IDs of your own shape need no node, see trace.md
   TC: 'TC-[A-Z]+-[0-9]+'
+  THREAT: { pattern: 'T[0-9]{2}', node: true }   # an ID of this shape must have a node
 external:                   # optional: IDs of another system, with an optional link, see trace.md
   KAN: { pattern: 'KAN-[0-9]+', url: 'https://example.atlassian.net/browse/{id}' }
 ignore: ['docs/_templates/**', 'docs/drafts/*.md']   # optional: markdown files that are not read as nodes

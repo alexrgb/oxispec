@@ -157,7 +157,7 @@ pub struct Config {
     /// IDs of the project's own shape, by name, as regular expressions: `TC: "TC-[A-Z]+-[0-9]+"`.
     /// An ID that matches is a known reference even when no node has it. See `refs`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub ids: BTreeMap<String, String>,
+    pub ids: BTreeMap<String, crate::refs::IdPattern>,
     /// IDs of another system, such as Jira keys, by name. See `refs`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub external: BTreeMap<String, crate::refs::ExternalConfig>,

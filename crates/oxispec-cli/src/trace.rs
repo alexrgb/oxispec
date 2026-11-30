@@ -77,7 +77,7 @@ pub fn trace_command(
     let Some(node) = graph.get(id::base_of(target)) else {
         // spec: REQ-IDS-0001
         // spec: REQ-IDS-0003
-        if graph.refs().matches(target) {
+        if graph.refs().matches(target) && !graph.refs().needs_node(target) {
             return known_id(&scan, &graph, target, json_output);
         }
         bail!("no node with id {target}");

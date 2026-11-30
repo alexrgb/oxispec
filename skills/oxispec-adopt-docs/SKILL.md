@@ -3,7 +3,7 @@ name: oxispec-adopt-docs
 description: "Make the documents a team already wrote (stories, test cases, ADRs, rules, questions) into OxiSpec nodes with explicit links, deciding with the person what each kind is and what each column means, and reporting what the documents get wrong. Use when a project has documents with IDs of its own and no nodes."
 metadata:
   generated-by: oxispec
-  content-hash: "afd59422e414c5e5"
+  content-hash: "b6c887c230b64b5d"
 ---
 
 # Adopt a project's own documents
@@ -24,12 +24,12 @@ Use this when a project has documents with IDs of its own (`US-CAT-001`, `TC-CAT
    - Use the types oxispec knows. If none fits, say so to the person and propose a gap, not a forced fit.
    - A file that has an `id` and is not a node (a template, a draft) goes under `ignore:` in the config.
    Ask the person what the words in their documents mean as links: does `related` mean `relates-to`, `Traces` mean `satisfies`, `Covers` mean `verifies`, a story's "Use cases" line `refines`? Write the answers down as rules.
-5. **Configure.** `ids:` only for shapes the project owns that are not an ID of oxispec's usual form, as narrow as possible (`T[0-9]{2}`, not `T.*`): a pattern makes any string of that shape a known reference, so a typo in it is no longer a dangling link. `ignore:` for templates and drafts.
+5. **Configure.** `ids:` only for shapes the project owns that are not an ID of oxispec's usual form, as narrow as possible (`T[0-9]{2}`, not `T.*`): a plain pattern makes any string of that shape a known reference, so a typo in it is no longer a dangling link. When every item of the shape is a node you write, use `{ pattern: 'T[0-9]{2}', node: true }`: the shape is a valid ID and a link to one with no node is still `E002`. `ignore:` for templates and drafts.
 6. **Write the rules before the code.** Each rule names a structured field (a column, a front matter key, a heading) and a link kind. Free text is never read for links: a cell such as `E2-E4`, `pre-rework` or `all MVP stories` is not an ID. Keep the rules in a file the person can read.
 7. **Dry run, in memory.** Build the nodes and links, and print what would be written. A link is written only when its target is defined by a document. List everything else for the owners: IDs that are used but never defined, an ID defined twice, a row with no ID, a token that is not an ID.
 8. **Show the person** the counts per kind, a sample of each kind of node, the rules and the list of questions for the owners. Write only after their yes.
 9. **Write.** Edits of existing files are insertions only. A second run on an untouched copy must give the same files; if you use a script, keep it in the project and say where.
-10. **Verify.** Run `oxispec check --strict` and `oxispec status`. Compare the number of nodes of each family with an independent count (a `grep` of the originals). Run `oxispec coverage` and `oxispec trace ID` on a covered and an uncovered node of each type and compare with a count of your own. Make a negative control: break a `verifies` target in a copy and see E002. If you used `ids:`, also point a link at an ID of that shape that does not exist, and say that `check` will not catch it.
+10. **Verify.** Run `oxispec check --strict` and `oxispec status`. Compare the number of nodes of each family with an independent count (a `grep` of the originals). Run `oxispec coverage` and `oxispec trace ID` on a covered and an uncovered node of each type and compare with a count of your own. Make a negative control: break a `verifies` target in a copy and see E002. If you used `ids:`, also point a link at an ID of that shape that does not exist: with `node: true` it must give `E002`, with a plain pattern it does not, and then say so.
 11. **Report.** The counts, what stays outside `check`, the questions for the owners with the file and line of each, the rules you applied, and what you did not verify.
 
 ## Rules

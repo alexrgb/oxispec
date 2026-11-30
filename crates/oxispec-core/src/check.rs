@@ -87,12 +87,12 @@ pub enum LinkResolution {
 pub fn resolve_link(graph: &Graph, target: &str) -> LinkResolution {
     let Some(parsed) = id::parse(target) else {
         // spec: REQ-IDS-0004
-        return if graph.refs().matches(target) {
-            if graph.get(target).is_some() {
-                LinkResolution::Ok
-            } else {
-                LinkResolution::Reference
-            }
+        return if graph.get(target).is_some() && graph.refs().matches(target) {
+            LinkResolution::Ok
+        } else if graph.refs().needs_node(target) {
+            LinkResolution::MissingNode
+        } else if graph.refs().matches(target) {
+            LinkResolution::Reference
         } else {
             LinkResolution::Invalid
         };
@@ -105,7 +105,7 @@ pub fn resolve_link(graph: &Graph, target: &str) -> LinkResolution {
         };
     }
     let Some(node) = graph.get(parsed.base) else {
-        return if graph.refs().matches(target) {
+        return if graph.refs().matches(target) && !graph.refs().needs_node(target) {
             LinkResolution::Reference
         } else {
             LinkResolution::MissingNode
@@ -727,6 +727,33 @@ mod tests {
         );
     }
 
+    // verifies: REQ-IDS-0005.S1
+    // verifies: REQ-IDS-0005.S2
+    #[test]
+    fn a_shape_that_needs_a_node_has_dangling_links() {
+        let threat = "---\nid: T06\ntype: threat\n---\n# Threat\n";
+        let test = "---\nid: TC-A-0001\ntype: test-case\nlinks:\n  verifies: [T06, T99]\n---\n";
+        let ids = std::collections::BTreeMap::from([(
+            "THREAT".to_string(),
+            crate::refs::IdPattern::Detailed {
+                pattern: "T[0-9]{2}".into(),
+                node: true,
+            },
+        )]);
+        let g = graph(&[("t.md", threat), ("c.md", test)])
+            .with_refs(crate::refs::Refs::new(&ids, &Default::default()).unwrap());
+        let found: Vec<_> = check(&g).into_iter().collect();
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].code, "E002");
+        assert!(found[0].message.contains("T99"), "{}", found[0].message);
+        // The plain form of the same pattern leaves T99 a known reference.
+        let plain = with_refs(
+            graph(&[("t.md", threat), ("c.md", test)]),
+            &[("THREAT", "T[0-9]{2}")],
+        );
+        assert!(check(&plain).is_empty(), "{:?}", check(&plain));
+    }
+
     // verifies: REQ-TYPES-0001.S1
     #[test]
     fn the_kinds_of_document_a_product_team_writes_are_known_types() {
@@ -779,7 +806,7 @@ mod tests {
     fn with_refs(g: Graph, ids: &[(&str, &str)]) -> Graph {
         let ids = ids
             .iter()
-            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .map(|(k, v)| (k.to_string(), (*v).into()))
             .collect();
         g.with_refs(crate::refs::Refs::new(&ids, &Default::default()).unwrap())
     }
