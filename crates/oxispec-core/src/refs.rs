@@ -13,6 +13,37 @@ use serde::{Deserialize, Serialize};
 /// The most IDs one range may stand for, so that a typo does not make a million of them.
 pub const MAX_RANGE: u64 = 1000;
 
+/// A pattern of `ids:`: a regular expression, or a regular expression with `node: true` when an ID
+/// of that shape must have a node (a link to one that has none is dangling, as for any node).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum IdPattern {
+    Plain(String),
+    Detailed {
+        pattern: String,
+        #[serde(default)]
+        node: bool,
+    },
+}
+
+impl IdPattern {
+    pub fn pattern(&self) -> &str {
+        match self {
+            IdPattern::Plain(p) | IdPattern::Detailed { pattern: p, .. } => p,
+        }
+    }
+
+    pub fn needs_node(&self) -> bool {
+        matches!(self, IdPattern::Detailed { node: true, .. })
+    }
+}
+
+impl From<&str> for IdPattern {
+    fn from(pattern: &str) -> Self {
+        IdPattern::Plain(pattern.to_string())
+    }
+}
+
 /// A kind of ID that belongs to another system.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ExternalConfig {
@@ -39,7 +70,7 @@ pub enum Error {
 /// The patterns of a project, compiled.
 #[derive(Debug, Default)]
 pub struct Refs {
-    ids: Vec<(String, Regex)>,
+    ids: Vec<(String, Regex, bool)>,
     external: Vec<(String, Regex, Option<String>)>,
 }
 
@@ -50,13 +81,14 @@ fn whole(pattern: &str) -> Result<Regex, regex::Error> {
 impl Refs {
     // spec: REQ-IDS-0001
     pub fn new(
-        ids: &BTreeMap<String, String>,
+        ids: &BTreeMap<String, IdPattern>,
         external: &BTreeMap<String, ExternalConfig>,
     ) -> Result<Refs, Error> {
         let mut refs = Refs::default();
         for (name, pattern) in ids {
-            let re = whole(pattern).map_err(|e| Error::Ids(name.clone(), e.to_string()))?;
-            refs.ids.push((name.clone(), re));
+            let re =
+                whole(pattern.pattern()).map_err(|e| Error::Ids(name.clone(), e.to_string()))?;
+            refs.ids.push((name.clone(), re, pattern.needs_node()));
         }
         for (name, cfg) in external {
             let re =
@@ -82,7 +114,7 @@ impl Refs {
     pub fn kind(&self, id: &str) -> Option<&str> {
         self.ids
             .iter()
-            .map(|(n, re)| (n, re))
+            .map(|(n, re, _)| (n, re))
             .chain(self.external.iter().map(|(n, re, _)| (n, re)))
             .find(|(_, re)| re.is_match(id))
             .map(|(n, _)| n.as_str())
@@ -90,6 +122,14 @@ impl Refs {
 
     pub fn matches(&self, id: &str) -> bool {
         self.kind(id).is_some()
+    }
+
+    // spec: REQ-IDS-0005
+    /// Whether the ID is of a shape that must have a node, so that no node is an error.
+    pub fn needs_node(&self, id: &str) -> bool {
+        self.ids
+            .iter()
+            .any(|(_, re, needs)| *needs && re.is_match(id))
     }
 
     /// Whether the ID is one of another system.
@@ -201,7 +241,7 @@ mod tests {
     // verifies: REQ-IDS-0001.S1
     #[test]
     fn an_id_is_known_when_a_pattern_matches_all_of_it() {
-        let ids = BTreeMap::from([("TC".to_string(), "TC-[A-Z]+-[0-9]+".to_string())]);
+        let ids = BTreeMap::from([("TC".to_string(), "TC-[A-Z]+-[0-9]+".into())]);
         let refs = Refs::new(&ids, &BTreeMap::new()).unwrap();
         assert!(refs.matches("TC-CAT-1200"));
         assert!(!refs.matches("TC-CAT-1200x"));
