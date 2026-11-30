@@ -4,6 +4,21 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.1.0-rc.11] - 2026-11-30
+
+### Added
+
+- **More kinds of document.** The node types `user-story`, `use-case`, `business-rule`, `open-question`, `threat`, `epic` and `statement` (a numbered sentence that needs no scenario, such as a business, non-functional or security requirement) are known, each with a format profile whose sections are all optional. `relates-to` is a link kind for two nodes that are connected and nothing more.
+- **Coverage through nodes.** A user story, use case, business rule or statement is covered when a node links to it with `verifies` (a `test-case` node, say). `coverage` counts them on a line of their own and lists those nothing verifies, `--fail-under` takes them into account, and `trace ID` shows the node that verifies or implements it.
+- **Documents that are not nodes.** `ignore:` in the config lists markdown files that are not read as nodes (templates, drafts). A file with an `id` and no `type` is the warning W031, not an error; a `type` with no `id` is still E003.
+- **IDs of your own shape.** An ID that matches a pattern of `ids:` may be the ID or an alias of a node even with one segment (`T06`, `LLM08`). An entry can be `{ pattern, node: true }`, so a link to an ID of that shape with no node is still E002.
+- **The skill `oxispec-adopt-docs`.** An agent turns the documents a team already wrote (stories, test cases, ADRs, rules, questions) into nodes with explicit links, with the person deciding what each kind and column means, and lists what the documents get wrong for their owners.
+
+### Changed
+
+- An unknown link kind is one warning (W004) for the project and kind, with the number of nodes that use it, not one for every node.
+- `coverage` prints `n/a` where there is nothing to measure, not 100% (`--json` keeps the number).
+
 ## [0.1.0-rc.10] - 2026-11-27
 
 First release. The program is early: the file format, the command line and the JSON outputs may still change before 1.0 (see [docs/versioning.md](docs/versioning.md)), and the library `oxispec-core` has no stability promise yet.
