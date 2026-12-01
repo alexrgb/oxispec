@@ -248,6 +248,25 @@ pub fn coverage_command(root: &Path, options: &CoverageOptions) -> Result<ExitCo
     let scan = scan(root)?;
     let graph = index::load(root, options.cache).0;
     let result: Coverage = coverage(&graph, &scan.annotations, options.status.as_deref());
+    if let Some(wanted) = options.status.as_deref() {
+        let seen: std::collections::BTreeSet<&str> = graph
+            .nodes
+            .iter()
+            .filter(|n| n.ty == "requirement")
+            .filter_map(|n| n.status.as_deref())
+            .collect();
+        if !seen.iter().any(|s| s.eq_ignore_ascii_case(wanted)) {
+            let list: Vec<&str> = seen.into_iter().collect();
+            eprintln!(
+                "warning: no requirement has the status `{wanted}`; statuses in use: {}",
+                if list.is_empty() {
+                    "none".into()
+                } else {
+                    list.join(", ")
+                }
+            );
+        }
+    }
 
     // What the imported test results say, for the scenarios that are in scope.
     let imported = results::load(root)?;
@@ -262,7 +281,7 @@ pub fn coverage_command(root: &Path, options: &CoverageOptions) -> Result<ExitCo
             options
                 .status
                 .as_deref()
-                .is_none_or(|s| n.status.as_deref() == Some(s))
+                .is_none_or(|s| oxispec_core::trace::status_matches(n.status.as_deref(), s))
         })
         .flat_map(|n| {
             n.requirements

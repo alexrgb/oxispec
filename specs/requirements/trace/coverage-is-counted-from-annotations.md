@@ -14,3 +14,11 @@ The system SHALL count the requirements that code implements and the scenarios t
 #### Scenario: References to nothing {#S2}
 - **WHEN** code refers to a node that does not exist, and to a scenario that does not exist
 - **THEN** E014 and E015 are reported with the line
+
+#### Scenario: A status filter ignores case {#S3}
+- **WHEN** `coverage --status Accepted` is run and the requirements say `accepted`
+- **THEN** those requirements are counted
+
+#### Scenario: A status nobody has is said {#S4}
+- **WHEN** `coverage --status` names a status no requirement has
+- **THEN** a warning on stderr names the statuses in use

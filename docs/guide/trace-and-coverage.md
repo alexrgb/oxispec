@@ -43,7 +43,7 @@ scenarios:    1 verified of 1 (100%)
 2 annotations in 2 files
 ```
 
-`coverage --status accepted` leaves out drafts, and `coverage --fail-under 80` exits with code 1 when either figure is below 80, which suits CI.
+`coverage --status accepted` (case does not matter; a status no requirement has gives a warning) leaves out drafts, and `coverage --fail-under 80` exits with code 1 when either figure is below 80, which suits CI.
 
 ## Passing, not only present
 
