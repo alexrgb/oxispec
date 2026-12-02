@@ -467,6 +467,11 @@ impl Coverage {
 }
 
 /// Coverage of the requirements in `graph`, from annotations in code and the
+/// True when a node's status is the wanted one; case does not matter.
+pub fn status_matches(have: Option<&str>, wanted: &str) -> bool {
+    have.is_some_and(|h| h.eq_ignore_ascii_case(wanted))
+}
+
 /// links written in nodes. With `status`, only requirements in that status
 /// are counted, since a draft is not expected to be built yet.
 ///
@@ -535,7 +540,7 @@ pub fn coverage(graph: &Graph, annotations: &[Annotation], status: Option<&str>)
         .iter()
         .filter(|n| TESTED_TYPES.contains(&n.ty.as_str()))
     {
-        if status.is_some_and(|s| node.status.as_deref() != Some(s)) {
+        if status.is_some_and(|s| !status_matches(node.status.as_deref(), s)) {
             continue;
         }
         result.nodes += 1;
@@ -547,7 +552,7 @@ pub fn coverage(graph: &Graph, annotations: &[Annotation], status: Option<&str>)
     }
 
     for node in graph.nodes.iter().filter(|n| n.ty == "requirement") {
-        if status.is_some_and(|s| node.status.as_deref() != Some(s)) {
+        if status.is_some_and(|s| !status_matches(node.status.as_deref(), s)) {
             continue;
         }
         result.requirements += 1;
@@ -794,6 +799,14 @@ def test_idle(): pass
         assert_eq!(c.requirements, 1);
         assert_eq!(c.scenarios, 2);
         assert_eq!(c.verified, 0, "the link to the draft is not counted");
+    }
+
+    // verifies: REQ-TRACE-0002.S3
+    #[test]
+    fn a_status_filter_ignores_case() {
+        let g = graph();
+        let c = coverage(&g, &[], Some("Accepted"));
+        assert_eq!(c.requirements, 1);
     }
 
     #[test]

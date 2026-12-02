@@ -2217,6 +2217,23 @@ fn coverage_and_trace_follow_spec_and_verifies_comments() {
     assert!(out.stdout.contains("requirements: n/a"), "{}", out.stdout);
 }
 
+// verifies: REQ-TRACE-0002.S4
+#[test]
+fn coverage_says_when_no_requirement_has_the_status() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    trace_project(p);
+    let out = run(p, &["coverage", "--status", "nonesuch"]);
+    assert!(
+        out.stderr
+            .contains("no requirement has the status `nonesuch`"),
+        "{}",
+        out.stderr
+    );
+    let out = run(p, &["coverage", "--status", "DRAFT"]);
+    assert!(!out.stderr.contains("no requirement"), "{}", out.stderr);
+}
+
 // verifies: REQ-TRACE-0002.S2
 #[test]
 fn coverage_reports_annotations_that_point_at_nothing() {
