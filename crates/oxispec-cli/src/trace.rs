@@ -38,7 +38,10 @@ fn annotations_for_links(root: &Path) -> Result<Vec<Annotation>> {
 }
 
 fn place(a: &Annotation) -> String {
-    format!("{}:{}", a.path.display(), a.line)
+    match &a.node {
+        Some(id) => format!("{id} ({}:{})", a.path.display(), a.line),
+        None => format!("{}:{}", a.path.display(), a.line),
+    }
 }
 
 pub fn trace_command(

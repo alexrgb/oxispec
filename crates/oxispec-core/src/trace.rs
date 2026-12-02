@@ -55,6 +55,9 @@ pub struct Annotation {
     /// is left out instead of reported.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub pattern: bool,
+    /// The node that carries the link, for a link written in a node and not in code.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub node: Option<String>,
 }
 
 /// What came out of walking a project.
@@ -189,6 +192,7 @@ pub fn scan_text_with(path: &Path, text: &str, languages: &Languages) -> Vec<Ann
                 line: index + 1,
                 symbol: None,
                 pattern: false,
+                node: None,
             });
         };
         for (marker, kind) in MARKERS {
@@ -272,6 +276,7 @@ pub fn scan_text_with(path: &Path, text: &str, languages: &Languages) -> Vec<Ann
                             line: index + 1,
                             symbol: None,
                             pattern: true,
+                            node: None,
                         });
                     }
                 }
@@ -410,6 +415,7 @@ pub fn from_links(graph: &Graph, at_origin: bool) -> Vec<Annotation> {
                         .map_or(1, |o| o.line),
                     symbol: None,
                     pattern: false,
+                    node: Some(node.id.clone()),
                 });
             }
         }
@@ -724,6 +730,7 @@ def test_idle(): pass
             line: 7,
             symbol: None,
             pattern: false,
+            node: None,
         }
     }
 
