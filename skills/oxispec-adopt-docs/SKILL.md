@@ -3,7 +3,7 @@ name: oxispec-adopt-docs
 description: "Make the documents a team already wrote (stories, test cases, ADRs, rules, questions) into OxiSpec nodes with explicit links, deciding with the person what each kind is and what each column means, and reporting what the documents get wrong. Use when a project has documents with IDs of its own and no nodes."
 metadata:
   generated-by: oxispec
-  content-hash: "0ea8eed2fd34a1be"
+  content-hash: "ccb970d1f47eb60e"
 ---
 
 # Adopt a project's own documents
@@ -21,7 +21,7 @@ Use this when a project has documents with IDs of its own (`US-CAT-001`, `TC-CAT
 ## Steps
 
 1. **Read the tool before the documents.** Read the node types, the link kinds and the check codes in `format.md`, and the sections on IDs, sources and coverage in `trace.md`, from the oxispec documentation (the repository's `docs/` folder). Ask the person: which folder holds the documents; may you add `type:` and `links:` to the front matter of existing files; may you create small node files for items that share a file; how a list written as `US-LRN-001, 003` (the prefix left out) is read; whether a coverage matrix or a story's "use cases" line may give links the other document does not state.
-2. **Start the project.** If there is no `.oxispec/config.yaml`, run `oxispec init --preset standard --agents none --docs-dir <the folder of the documents>`. It writes `.oxispec/` and empty folders for the modules inside the documents folder; tell the person. Then `oxispec formats list` shows the profile each type can use. Run `oxispec check --json` and keep it as the baseline. A file with an `id` and no `type` is W031.
+2. **Start the project.** If there is no `.oxispec/config.yaml`, run `oxispec init --preset standard --agents none --docs-dir <the folder of the documents>`. It writes `.oxispec/` and makes no folders inside a documents folder that already has files. Then `oxispec formats list` shows the profile each type can use. Run `oxispec check --json` and keep it as the baseline. A file with an `id` and no `type` is W031.
 3. **List the ID families, mechanically.** Count a token as a **definition** only in the first cell of a table row, in a heading or in front matter; every other place is a **reference**. Words such as `SHA-256` or `If-Match` look like IDs and are not: look at the shapes before you trust them. For each family find where it is defined, whether it is a valid ID (letters and digits in segments joined by hyphens, at least two segments; `T06` is not, see step 5), and whether an ID is defined twice. Mirrors (a traceability table, a coverage matrix, a register of decisions) are never a definition. Ask the person which file is authoritative for each family and which files are mirrors.
 4. **Choose a representation per kind of document.**
    - A file that is exactly one thing and has an `id` (an ADR, an epic spec) gets `type:` and `links:` in its front matter, in place.
