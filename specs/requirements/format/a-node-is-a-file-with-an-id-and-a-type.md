@@ -21,3 +21,7 @@ The system SHALL read a markdown file as a node when its front matter has both `
 #### Scenario: Only one of id and type {#S3}
 - **WHEN** a file has a `type` but no `id`
 - **THEN** the file is not a node and the finding E003 is reported
+
+#### Scenario: A heading that is only the ID {#S4}
+- **WHEN** the first heading of a node is its own ID and nothing else, with or without a colon
+- **THEN** the node has no title, so that lists do not print the ID twice

@@ -534,10 +534,13 @@ pub fn parse_file_text(path: &Path, text: &str) -> (Option<Node>, Vec<Finding>) 
         architecture,
         entities,
     } = parse_blocks(body, consumed);
-    let title = first_heading(body).map(|h| {
-        h.strip_prefix(&format!("{id}: "))
-            .map_or(h.clone(), str::to_string)
-    });
+    // A heading that is only the node's own ID is not a title: lists would print the ID twice.
+    let title = first_heading(body)
+        .filter(|h| h.strip_suffix(':').unwrap_or(h) != id)
+        .map(|h| {
+            h.strip_prefix(&format!("{id}: "))
+                .map_or(h.clone(), str::to_string)
+        });
     let node = Node {
         id,
         ty,
@@ -774,6 +777,19 @@ mod tests {
         .0
         .unwrap();
         assert_eq!(none.title, None);
+    }
+
+    // verifies: REQ-FORMAT-0001.S4
+    #[test]
+    fn a_heading_that_is_only_the_id_is_not_a_title() {
+        for heading in ["# US-A-0001", "# US-A-0001:"] {
+            let text = format!("---\nid: US-A-0001\ntype: user-story\n---\n{heading}\n");
+            let node = parse_file_text(Path::new("a.md"), &text).0.unwrap();
+            assert_eq!(node.title, None, "{heading}");
+        }
+        let longer = "---\nid: US-A-0001\ntype: user-story\n---\n# US-A-00011\n";
+        let node = parse_file_text(Path::new("a.md"), longer).0.unwrap();
+        assert_eq!(node.title.as_deref(), Some("US-A-00011"));
     }
 
     #[test]
