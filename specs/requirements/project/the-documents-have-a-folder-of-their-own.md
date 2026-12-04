@@ -22,3 +22,7 @@ The system SHALL write the documents of a project (requirements, decisions, chan
 #### Scenario: A folder outside the project {#S4}
 - **WHEN** the folder is absolute, reaches out with `..`, or is hidden such as `.git`
 - **THEN** `init` and every command that reads the config refuse it
+
+#### Scenario: A folder that already has documents {#S5}
+- **WHEN** a project is initialized with `--docs-dir` naming a folder that already holds files
+- **THEN** `init` makes no folders inside it and says so, and a later `new` makes the folder it needs

@@ -9629,3 +9629,24 @@ fn trace_json_names_the_node_that_verifies() {
         out.stdout
     );
 }
+
+// verifies: REQ-PROJECT-0004.S5
+#[test]
+fn init_makes_no_folders_inside_documents_that_are_there() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    fs::create_dir_all(p.join("docs")).unwrap();
+    fs::write(p.join("docs/vision.md"), "# Vision\n").unwrap();
+    let out = run(p, &["init", "--preset", "standard", "--docs-dir", "docs"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(
+        out.stdout.contains("no empty folders were made"),
+        "{}",
+        out.stdout
+    );
+    assert_eq!(fs::read_dir(p.join("docs")).unwrap().count(), 1);
+    let out = run(p, &["new", "requirement", "auth", "Sign in"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(p.join("docs/requirements/auth").is_dir());
+    assert_eq!(run(p, &["check"]).code, 0);
+}

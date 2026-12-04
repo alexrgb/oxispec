@@ -2220,7 +2220,13 @@ fn init(dir: &Path, opts: &InitOptions) -> Result<()> {
     fs::create_dir_all(dir)?;
     config::save(dir, &cfg)?;
     fs::write(dir.join(".oxispec/.gitignore"), "cache/\n")?;
-    ensure_module_dirs(dir, &cfg)?;
+    // A documents folder that already holds something is left as it is: `new`
+    // and the imports make the folder they need. // spec: REQ-PROJECT-0004
+    let has_documents =
+        fs::read_dir(dir.join(&cfg.docs_dir)).is_ok_and(|mut entries| entries.next().is_some());
+    if !has_documents {
+        ensure_module_dirs(dir, &cfg)?;
+    }
     let scheme = match cfg.id_scheme {
         IdScheme::Sequential => "sequential",
         IdScheme::Random => "random",
@@ -2231,6 +2237,12 @@ fn init(dir: &Path, opts: &InitOptions) -> Result<()> {
         cfg.modules.join(", "),
         cfg.docs_dir
     );
+    if has_documents {
+        outln!(
+            "{}/ already has files, so no empty folders were made in it",
+            cfg.docs_dir
+        );
+    }
     warn_planned(&cfg.modules);
     agents::write_after_init(dir, &cfg)?;
     Ok(())
