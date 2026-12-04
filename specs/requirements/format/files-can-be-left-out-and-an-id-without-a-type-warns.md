@@ -17,3 +17,7 @@ The system SHALL not read a markdown file that matches a glob of `ignore:` in th
 #### Scenario: An id without a type {#S2}
 - **WHEN** a file has an `id` and no `type`
 - **THEN** it is not a node and W031 is reported, which says to add `type:` or to use `ignore:`
+
+#### Scenario: The type of the other IDs of the family {#S3}
+- **WHEN** a file has `id: US-A-0003` and no `type`, and the other nodes whose ID starts with `US-` are all `user-story`
+- **THEN** W031 names that type; when there are no such nodes, or their types differ, it names none
