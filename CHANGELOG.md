@@ -4,6 +4,24 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.1.0-rc.12] - 2026-12-04
+
+### Added
+
+- W031 names a type when the project's other IDs with the same first part (`US-`) all have one, and `check --json` gives the file's ID with it.
+- A link written in a node carries the ID of that node: `trace --json` has `node` next to `path` and `line` in `verified_by` and `implemented_by`, and `trace ID` prints it.
+
+### Changed
+
+- `init` makes no empty module folders inside a documents folder that already holds files, and says so; `new` and the imports make the folder they need.
+
+### Fixed
+
+- `coverage --status` ignores case, and warns on stderr with the statuses in use when no requirement has the one asked for.
+- A first heading that is only the node's own ID is not read as its title, so `list` and `trace` print the ID once. The local cache is rebuilt once.
+- The skill `oxispec-adopt-docs` is corrected after a run that followed it: the `init` command, the order of the steps, and warnings that protect the project's own files.
+- The locked version of `pin-project-lite`, which was withdrawn from crates.io, is updated.
+
 ## [0.1.0-rc.11] - 2026-11-30
 
 ### Added
