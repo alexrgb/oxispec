@@ -2226,12 +2226,12 @@ fn coverage_says_when_no_requirement_has_the_status() {
     let out = run(p, &["coverage", "--status", "nonesuch"]);
     assert!(
         out.stderr
-            .contains("no requirement has the status `nonesuch`"),
+            .contains("nothing that coverage counts has the status `nonesuch`"),
         "{}",
         out.stderr
     );
     let out = run(p, &["coverage", "--status", "DRAFT"]);
-    assert!(!out.stderr.contains("no requirement"), "{}", out.stderr);
+    assert!(!out.stderr.contains("has the status"), "{}", out.stderr);
 }
 
 // verifies: REQ-TRACE-0002.S2
@@ -9649,4 +9649,26 @@ fn init_makes_no_folders_inside_documents_that_are_there() {
     assert_eq!(out.code, 0, "{}", out.stderr);
     assert!(p.join("docs/requirements/auth").is_dir());
     assert_eq!(run(p, &["check"]).code, 0);
+}
+
+// verifies: REQ-TRACE-0002.S4
+#[test]
+fn coverage_knows_the_status_of_a_story_without_requirements() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    assert_eq!(run(p, &["init", "--preset", "standard"]).code, 0);
+    fs::create_dir_all(p.join("docs")).unwrap();
+    fs::write(
+        p.join("docs/a.md"),
+        "---\nid: US-A-0001\ntype: user-story\nstatus: Draft\n---\n# One\n",
+    )
+    .unwrap();
+    let out = run(p, &["coverage", "--status", "draft"]);
+    assert!(!out.stderr.contains("has the status"), "{}", out.stderr);
+    let out = run(p, &["coverage", "--status", "accepted"]);
+    assert!(
+        out.stderr.contains("statuses in use: Draft"),
+        "{}",
+        out.stderr
+    );
 }
