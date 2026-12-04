@@ -773,6 +773,7 @@ mod tests {
             kind: Kind::Implements,
             path: PathBuf::from("src/order.rs"),
             pattern: false,
+            node: None,
             line,
             symbol: symbol.map(|name| crate::symbol::Symbol {
                 name: name.to_string(),

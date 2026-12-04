@@ -9601,3 +9601,31 @@ fn an_id_shape_with_node_true_reports_a_link_to_a_missing_node() {
     assert!(out.stdout.contains("T99"), "{}", out.stdout);
     assert!(!out.stdout.contains("T06,"), "{}", out.stdout);
 }
+
+// verifies: REQ-TRACE-0010.S4
+#[test]
+fn trace_json_names_the_node_that_verifies() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    assert_eq!(run(p, &["init", "--preset", "standard"]).code, 0);
+    fs::create_dir_all(p.join("docs")).unwrap();
+    fs::write(
+        p.join("docs/a.md"),
+        "---\nid: US-A-0001\ntype: user-story\n---\n# One\n",
+    )
+    .unwrap();
+    fs::write(
+        p.join("docs/t.md"),
+        "---\nid: TC-A-0001\ntype: test-case\nlinks:\n  verifies: US-A-0001\n---\n# Test\n",
+    )
+    .unwrap();
+    let out = run(p, &["trace", "US-A-0001", "--json"]);
+    let v = json(&out);
+    assert_eq!(v["verified_by"][0]["node"], "TC-A-0001", "{v}");
+    let out = run(p, &["trace", "US-A-0001"]);
+    assert!(
+        out.stdout.contains("TC-A-0001 (docs/t.md"),
+        "{}",
+        out.stdout
+    );
+}

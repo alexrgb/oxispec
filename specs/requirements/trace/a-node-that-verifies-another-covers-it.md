@@ -21,3 +21,7 @@ The system SHALL count a node of the type `user-story`, `use-case`, `business-ru
 #### Scenario: Nothing to measure {#S3}
 - **WHEN** the project has no requirement and no scenario
 - **THEN** `coverage` prints `n/a` for requirements and scenarios, not 100%
+
+#### Scenario: The verifying node is named in JSON {#S4}
+- **WHEN** `trace --json` is run on a story that a test-case node verifies
+- **THEN** the entry under `verified_by` carries the ID of that node in `node`, next to its path and line
