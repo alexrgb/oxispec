@@ -340,7 +340,7 @@ Codes are stable. A code is never reused.
 | W028 | warning | A change set is merged but some of its tasks are still open |
 | W029 | warning | The requirements of one domain are in more than one folder |
 | W030 | warning | A row of a table that `sources:` reads has no ID, so it is not a node |
-| W031 | warning | Frontmatter has an `id` but no `type`, so the file is not a node. Add `type:`, or list the file under `ignore:` |
+| W031 | warning | Frontmatter has an `id` but no `type`, so the file is not a node. Add `type:`, or list the file under `ignore:`. When the project's other IDs with the same first part all have one type, the message names it |
 | I001 | info | A link to another project is not checked. Shown with `--verbose`. A link `product:ID` to a project of the same workspace is checked, see [getting started](guide/getting-started.md#a-platform-and-the-products-that-depend-on-it). |
 | I002 | info | A claim says nothing that another claim does not already say. Shown with `--verbose`. |
 

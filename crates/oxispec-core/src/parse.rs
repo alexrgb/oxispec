@@ -505,13 +505,14 @@ pub fn parse_file_text(path: &Path, text: &str) -> (Option<Node>, Vec<Finding>) 
         return (None, Vec::new());
     }
     let fm_has_id = fm.id.is_some() && fm.ty.is_none();
-    let (Some(id), Some(ty)) = (fm.id, fm.ty) else {
+    let (Some(id), Some(ty)) = (fm.id.clone(), fm.ty) else {
         // spec: REQ-FORMAT-0010
-        let f = if fm_has_id {
+        let f = if let (true, Some(id)) = (fm_has_id, &fm.id) {
             Finding::warning(
                 "W031",
                 "frontmatter has an `id` but no `type`, so the file is not a node: add `type:`, or list the file under `ignore:` in the config",
             )
+            .node(id)
         } else {
             Finding::error("E003", "frontmatter needs both `id` and `type`")
         };

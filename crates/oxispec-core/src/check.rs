@@ -28,8 +28,33 @@ pub fn check(graph: &Graph) -> Vec<Finding> {
     graph.checked.get_or_init(|| run_checks(graph)).clone()
 }
 
+/// Adds to W031 the type that the project's other IDs with the same first part have.
+/// Nothing is guessed: without such nodes, or when they differ, the finding stays as it is.
+// spec: REQ-FORMAT-0010
+fn type_hints(graph: &Graph, findings: &mut [Finding]) {
+    fn family(id: &str) -> Option<&str> {
+        id.split_once('-').map(|(first, _)| first)
+    }
+    for finding in findings.iter_mut().filter(|f| f.code == "W031") {
+        let Some(first) = finding.id.as_deref().and_then(family) else {
+            continue;
+        };
+        let types: std::collections::BTreeSet<&str> = graph
+            .nodes
+            .iter()
+            .filter(|n| family(&n.id) == Some(first))
+            .map(|n| n.ty.as_str())
+            .collect();
+        if let (1, Some(ty)) = (types.len(), types.first()) {
+            let hint = format!(" (other `{first}-` IDs here have `type: {ty}`)");
+            finding.message.push_str(&hint);
+        }
+    }
+}
+
 fn run_checks(graph: &Graph) -> Vec<Finding> {
     let mut findings = graph.findings.clone();
+    type_hints(graph, &mut findings);
     duplicates(graph, &mut findings);
     aliases(graph, &mut findings);
     link_kinds(graph, &mut findings);
@@ -541,6 +566,17 @@ mod tests {
         Graph::from_nodes(nodes)
     }
 
+    fn graph_with_findings(files: &[(&str, &str)]) -> Graph {
+        let mut nodes = Vec::new();
+        let mut all = Vec::new();
+        for (name, text) in files {
+            let (node, findings) = parse_file_text(Path::new(name), text);
+            nodes.extend(node);
+            all.extend(findings);
+        }
+        Graph::new(nodes, all)
+    }
+
     fn codes(g: &Graph) -> Vec<&'static str> {
         check(g).iter().map(|f| f.code).collect()
     }
@@ -937,5 +973,23 @@ mod tests {
             ("requirements/risks/b.md", &b),
         ]));
         assert!(one.is_empty());
+    }
+
+    // verifies: REQ-FORMAT-0010.S3
+    #[test]
+    fn an_id_without_a_type_is_told_the_type_of_its_family() {
+        let hint = |files: &[(&str, &str)]| {
+            check(&graph_with_findings(files))
+                .into_iter()
+                .find(|f| f.code == "W031")
+                .unwrap()
+                .message
+        };
+        let bare = ("c.md", "---\nid: US-A-0003\n---\n");
+        let story = ("a.md", "---\nid: US-A-0001\ntype: user-story\n---\n");
+        let other = ("b.md", "---\nid: US-A-0002\ntype: epic\n---\n");
+        assert!(hint(&[story, bare]).contains("`type: user-story`"));
+        assert!(!hint(&[bare]).contains("other `US-`"));
+        assert!(!hint(&[story, other, bare]).contains("other `US-`"));
     }
 }
