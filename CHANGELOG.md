@@ -4,6 +4,12 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.1.0-rc.13] - 2026-12-05
+
+### Fixed
+
+- The warning of `coverage --status` looks at every type `coverage` counts (requirements, user stories, use cases, business rules and statements). In rc.12 it looked at requirements only, so a project with user stories and no requirement was told that no status was in use while its stories were counted.
+
 ## [0.1.0-rc.12] - 2026-12-04
 
 ### Added
