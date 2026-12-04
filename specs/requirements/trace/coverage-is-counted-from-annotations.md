@@ -20,5 +20,5 @@ The system SHALL count the requirements that code implements and the scenarios t
 - **THEN** those requirements are counted
 
 #### Scenario: A status nobody has is said {#S4}
-- **WHEN** `coverage --status` names a status no requirement has
+- **WHEN** `coverage --status` names a status that no requirement, user story, use case, business rule or statement has
 - **THEN** a warning on stderr names the statuses in use

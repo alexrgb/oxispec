@@ -255,13 +255,15 @@ pub fn coverage_command(root: &Path, options: &CoverageOptions) -> Result<ExitCo
         let seen: std::collections::BTreeSet<&str> = graph
             .nodes
             .iter()
-            .filter(|n| n.ty == "requirement")
+            .filter(|n| {
+                n.ty == "requirement" || oxispec_core::trace::TESTED_TYPES.contains(&n.ty.as_str())
+            })
             .filter_map(|n| n.status.as_deref())
             .collect();
         if !seen.iter().any(|s| s.eq_ignore_ascii_case(wanted)) {
             let list: Vec<&str> = seen.into_iter().collect();
             eprintln!(
-                "warning: no requirement has the status `{wanted}`; statuses in use: {}",
+                "warning: nothing that coverage counts has the status `{wanted}`; statuses in use: {}",
                 if list.is_empty() {
                     "none".into()
                 } else {
