@@ -17,3 +17,7 @@ The system SHALL accept for an entry of `ids:` either a pattern or a pattern wit
 #### Scenario: A plain shape is unchanged {#S2}
 - **WHEN** the entry is the pattern alone, as `TC: 'TC-[A-Z]+-[0-9]+'`
 - **THEN** a link to an ID of that shape with no node is not dangling
+
+#### Scenario: A misspelled key {#S3}
+- **WHEN** an entry of `ids:` has a key other than `pattern` and `node`, as `nodes: true`
+- **THEN** oxispec stops and names the key
