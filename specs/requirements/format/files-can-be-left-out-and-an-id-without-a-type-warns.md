@@ -25,3 +25,11 @@ The system SHALL not read a markdown file that matches a glob of `ignore:` in th
 #### Scenario: An ignored file at an earlier revision {#S4}
 - **WHEN** a file that `ignore:` lists is committed and `diff` or `ci` compares the unchanged project with that commit
 - **THEN** no node is reported as removed and no finding as fixed, since the revision is read with the `ignore:` the project has now
+
+#### Scenario: A folder that is listed {#S5}
+- **WHEN** `ignore:` lists a folder, as `docs/templates` or `templates/`
+- **THEN** no markdown file under it is read, as a line of `.gitignore` would leave it out
+
+#### Scenario: A glob that cannot be read {#S6}
+- **WHEN** an entry of `ignore:` is not a glob, as `docs/[x`
+- **THEN** the command stops and names the entry, and the other entries are not dropped silently
