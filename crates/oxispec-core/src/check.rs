@@ -261,17 +261,20 @@ fn link_kinds(graph: &Graph, out: &mut Vec<Finding>) {
                 names.join(", ")
             )
         };
-        out.push(
-            Finding::warning(
-                "W004",
-                format!(
-                    "unknown link kind `{kind}` ({used}; known: {})",
-                    KNOWN_LINK_KINDS.join(", ")
-                ),
-            )
-            .at(&first.path, Some(1))
-            .node(&first.id),
-        );
+        let mut finding = Finding::warning(
+            "W004",
+            format!(
+                "unknown link kind `{kind}` ({used}; known: {})",
+                KNOWN_LINK_KINDS.join(", ")
+            ),
+        )
+        .at(&first.path, Some(1))
+        .node(&first.id);
+        finding.also = nodes[1..]
+            .iter()
+            .map(|n| (n.path.clone(), n.id.clone()))
+            .collect();
+        out.push(finding);
     }
 }
 

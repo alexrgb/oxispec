@@ -250,7 +250,7 @@ oxispec check --changed              # compared with HEAD
 oxispec check --changed --base main  # compared with another ref
 ```
 
-`--changed` reports findings for the spec files that differ from the base (staged, unstaged and new files), and for the nodes that link to the changed nodes. An old error in a file nobody touched, and not linked to anything that changed, is not reported, so a pre-commit hook does not fail on someone else's work. It needs a git repository.
+`--changed` reports findings for the spec files that differ from the base (staged, unstaged and new files), and for the nodes that link to the changed nodes. An old error in a file nobody touched, and not linked to anything that changed, is not reported, so a pre-commit hook does not fail on someone else's work. A finding that is reported once for many nodes, such as `W004`, is reported when any of them is one of these, and points at it. It needs a git repository.
 
 A node you delete or rename is still found: its old ID is read from git, so the nodes that linked to it are checked and their dangling links are reported. In a repository with no commits yet, every spec file counts as changed.
 

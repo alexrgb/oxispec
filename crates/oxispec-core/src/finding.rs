@@ -20,6 +20,10 @@ pub struct Finding {
     pub path: Option<PathBuf>,
     pub line: Option<usize>,
     pub id: Option<String>,
+    /// Other places, as (file, node ID), of a finding that is reported once for many nodes.
+    /// A report limited to changed files looks at these too. It is not part of the output.
+    #[serde(skip)]
+    pub also: Vec<(PathBuf, String)>,
 }
 
 impl Finding {
@@ -31,6 +35,7 @@ impl Finding {
             path: None,
             line: None,
             id: None,
+            also: Vec::new(),
         }
     }
 

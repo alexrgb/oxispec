@@ -8,7 +8,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 use oxispec_core::check::{LinkResolution, resolve_link};
 use oxispec_core::config::{self, Config, IdScheme};
 use oxispec_core::edit::{LinkEdit, add_link};
-use oxispec_core::impact::{impact, in_scope};
+use oxispec_core::impact::{impact, scoped};
 use oxispec_core::index;
 use oxispec_core::node::KNOWN_LINK_KINDS;
 use oxispec_core::{Finding, Graph, OUTPUT_SCHEMA_VERSION, Severity, check, id, modules};
@@ -2549,7 +2549,7 @@ fn check_command(root: &Path, options: &CheckOptions, cache: bool) -> Result<Exi
     if let Some(base) = &options.changed_since {
         let changes = git::changes(root, base)?;
         let touched = impact(&graph, &changes.paths, &changes.old_ids);
-        findings.retain(|f| in_scope(f, &touched));
+        findings = scoped(findings, &touched);
         checked = touched.nodes;
         scope = Some((base.as_str(), changes.paths.len()));
     }

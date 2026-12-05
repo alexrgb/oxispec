@@ -30,3 +30,7 @@ The system SHALL bring into the impact of a changed node the nodes that link to 
 #### Scenario: A duplicate ID {#S6}
 - **WHEN** an ID is duplicated and the finding is reported on the other file
 - **THEN** the finding is kept
+
+#### Scenario: A finding that is reported once for many nodes {#S7}
+- **WHEN** a link kind nobody knows is used by several nodes and a changed one is not the first of them
+- **THEN** the finding is kept and points at the changed node
