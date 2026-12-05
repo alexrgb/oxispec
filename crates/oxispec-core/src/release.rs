@@ -460,7 +460,7 @@ pub fn gates(candidate: &Candidate) -> Vec<Gate> {
                 "tests-passing",
                 facts.failing.is_empty(),
                 if facts.failing.is_empty() {
-                    "no scenario has a failing test".to_string()
+                    "no scenario or tested node has a failing test".to_string()
                 } else {
                     format!("failing: {}", facts.failing.join(", "))
                 },

@@ -193,7 +193,7 @@ oxispec results show
 - **Formats.** JUnit XML (nextest, Vitest, Jest with a JUnit reporter, pytest, Maven, `go-junit-report`) and the JSON lines of `go test -json`. The format is detected from the file.
 - **Matching a result to a scenario.** Two ways, and both count. A test whose own name contains the scenario ID in brackets (`ends idle sessions [REQ-AUTH-0012.S1]`) names it directly. Otherwise a result belongs to a `verifies:` test when its name matches the test's symbol: `idle` matches `auth::idle`, `crate::auth::tests::idle`, `pkg.idle`, `Class.idle`, and `TestIdle` matches `TestIdle/sub`; for `it('ends idle sessions')` the title must appear in the result's name.
 - **A scenario is passing** when at least one result matches and none failed, **failing** when any matching test failed, **skipped** when every match was skipped, and has **no result** when a test names it but no result matches (usually a naming mismatch).
-- **Results are kept in `.oxispec/cache/results.json`**, which git ignores, with the commit that was checked out. They belong to one run, so import them in the same CI job that ran the tests. Several imports add up (a later one replaces a test of the same name, and `--replace` starts over). `coverage` notes when the results are from a different commit than `HEAD`.
+- **Stories, use cases, rules and statements** have no scenarios: a test names the node itself (`verifies: US-CAT-0001`, or the ID in brackets in the test's name), and `--require-pass` counts the node only when such a test passed. A link from another node, such as a test case, is not a result, so a node verified only that way is not passing; `coverage --require-pass` lists those.\n- **Results are kept in `.oxispec/cache/results.json`**, which git ignores, with the commit that was checked out. They belong to one run, so import them in the same CI job that ran the tests. Several imports add up (a later one replaces a test of the same name, and `--replace` starts over). `coverage` notes when the results are from a different commit than `HEAD`.
 - With `--fail-under`, the percentage that counts is the passing one when `--require-pass` is on.
 
 ## Release gates
@@ -203,7 +203,7 @@ For a project that uses trace annotations (any `spec:` or `verifies:` comment, a
 | Gate | Blocks | Passes when |
 |---|---|---|
 | `no-suspect-links` | yes | no link between a spec and code changed since it was confirmed |
-| `tests-passing` | yes | no scenario has a failing test. Only a warning when no results were imported |
+| `tests-passing` | yes | no scenario, story, use case, rule or statement has a failing test. Only a warning when no results were imported |
 | `results-current` | no, warns | the imported results are from this commit |
 
 `check` reads the working tree. `publish` reads the **committed** code, the lock file at `HEAD` and the imported results, so what is tagged is what was checked, and uncommitted edits do not matter. Reading every file of a revision from git is slower than walking the working tree: with 50,000 source files (195 MB), `release check` took about 2 s and `publish` about 16 s. Spec and code live in one repository, so the tag `specs-v<version>` already pins the code commit. Pinning package versions in other repositories comes with workspaces.

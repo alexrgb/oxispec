@@ -2552,6 +2552,62 @@ fn imported_test_results_say_which_scenarios_pass() {
     assert_eq!(run(p, &["results", "import", "missing.xml"]).code, 2);
 }
 
+// verifies: REQ-RESULTS-0001.S2
+// verifies: REQ-RESULTS-0001.S3
+#[test]
+fn require_pass_counts_a_story_only_when_its_test_passed() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    assert_eq!(run(p, &["init", "--preset", "standard"]).code, 0);
+    fs::create_dir_all(p.join("tests")).unwrap();
+    fs::create_dir_all(p.join("specs/stories")).unwrap();
+    let story = "---\nid: US-A-0001\ntype: user-story\n---\n# One\n";
+    fs::write(p.join("specs/stories/one.md"), story).unwrap();
+    // The marker is built here so that this file does not read as naming the story.
+    let test = format!("// {}: US-A-0001\n#[test]\nfn idle() {{}}\n", "verifies");
+    fs::write(p.join("tests/auth.rs"), test).unwrap();
+    fs::write(p.join("pass.xml"), JUNIT_PASS).unwrap();
+    fs::write(p.join("fail.xml"), JUNIT_FAIL).unwrap();
+    let gate = ["coverage", "--require-pass", "--fail-under", "100"];
+
+    assert_eq!(run(p, &["results", "import", "pass.xml"]).code, 0);
+    let out = run(p, &gate);
+    assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
+    assert!(
+        out.stdout.contains("statements: 1 of 1 (100%)"),
+        "{}",
+        out.stdout
+    );
+
+    assert_eq!(run(p, &["results", "import", "fail.xml"]).code, 0);
+    let out = run(p, &gate);
+    assert_eq!(out.code, 1, "{}", out.stdout);
+    assert!(
+        out.stdout.contains("failing:\n  US-A-0001"),
+        "{}",
+        out.stdout
+    );
+    // A failing test fails the run even without a threshold.
+    assert_eq!(run(p, &["coverage", "--require-pass"]).code, 1);
+    assert_eq!(run(p, &["coverage", "--fail-under", "100"]).code, 0);
+
+    // A story only a test-case node verifies has no result of its own.
+    fs::remove_file(p.join("tests/auth.rs")).unwrap();
+    let case = "---\nid: TC-A-0001\ntype: test-case\nlinks:\n  verifies: US-A-0001\n---\n# Case\n";
+    fs::write(p.join("specs/stories/case.md"), case).unwrap();
+    assert_eq!(run(p, &["coverage", "--fail-under", "100"]).code, 0);
+    let out = run(p, &gate);
+    assert_eq!(out.code, 1, "{}", out.stdout);
+    assert!(
+        out.stdout.contains("with no test result:\n  US-A-0001"),
+        "{}",
+        out.stdout
+    );
+    let v = json(&run(p, &["coverage", "--json"]));
+    assert_eq!(v["results"]["nodes_passing"], 0);
+    assert_eq!(v["results"]["nodes_without_test"][0], "US-A-0001");
+}
+
 // verifies: REQ-RELEASE-0002.S3
 #[test]
 fn a_release_waits_for_confirmed_links_and_passing_tests() {

@@ -296,19 +296,52 @@ pub fn coverage_command(root: &Path, options: &CoverageOptions) -> Result<ExitCo
                 .map(|a| format!("{}.{a}", n.id))
         })
         .collect();
-    let by_status = |wanted: results::Status| -> Vec<String> {
-        imported.as_ref().map_or_else(Vec::new, |found| {
-            results::scenario_status(&graph, &scan.annotations, found)
-                .into_iter()
-                .filter(|(s, st)| *st == wanted && in_scope.contains(s))
-                .map(|(s, _)| s)
-                .collect()
+    // The nodes with no scenarios that a test is written for, in scope the same way.
+    let nodes_in_scope: std::collections::BTreeSet<String> = graph
+        .nodes
+        .iter()
+        .filter(|n| oxispec_core::trace::TESTED_TYPES.contains(&n.ty.as_str()))
+        .filter(|n| {
+            options
+                .status
+                .as_deref()
+                .is_none_or(|s| oxispec_core::trace::status_matches(n.status.as_deref(), s))
         })
+        .map(|n| n.id.clone())
+        .collect();
+    let statuses = imported.as_ref().map_or_else(Default::default, |found| {
+        results::scenario_status(&graph, &scan.annotations, found)
+    });
+    // spec: REQ-RESULTS-0001
+    let with_status = |scope: &std::collections::BTreeSet<String>, wanted: results::Status| {
+        statuses
+            .iter()
+            .filter(|(id, st)| **st == wanted && scope.contains(*id))
+            .map(|(id, _)| id.clone())
+            .collect::<Vec<String>>()
     };
-    let passing = by_status(results::Status::Passing);
+    let by_status = |wanted: results::Status| -> Vec<String> {
+        let mut found = with_status(&in_scope, wanted);
+        found.extend(with_status(&nodes_in_scope, wanted));
+        found
+    };
+    let passing = with_status(&in_scope, results::Status::Passing);
+    let nodes_passing = with_status(&nodes_in_scope, results::Status::Passing);
     let failing = by_status(results::Status::Failing);
-    let skipped = by_status(results::Status::Skipped);
+    let skipped = with_status(&in_scope, results::Status::Skipped);
+    let nodes_skipped = with_status(&nodes_in_scope, results::Status::Skipped);
     let no_result = by_status(results::Status::NoResult);
+    // Verified only by a link from another node: no result can belong to it.
+    let nodes_without_test: Vec<String> = nodes_in_scope
+        .iter()
+        .filter(|id| !statuses.contains_key(*id) && !result.nodes_unverified.contains(id))
+        .cloned()
+        .collect();
+    let nodes_passing_percent = if result.nodes == 0 {
+        100.0
+    } else {
+        nodes_passing.len() as f64 * 100.0 / result.nodes as f64
+    };
     let passing_percent = if result.scenarios == 0 {
         100.0
     } else {
@@ -324,8 +357,13 @@ pub fn coverage_command(root: &Path, options: &CoverageOptions) -> Result<ExitCo
     } else {
         result.verified_percent()
     };
+    let node_percent = if options.require_pass {
+        nodes_passing_percent
+    } else {
+        result.nodes_percent()
+    };
     let below = options.fail_under.is_some_and(|min| {
-        result.implemented_percent() < min || scenario_percent < min || result.nodes_percent() < min
+        result.implemented_percent() < min || scenario_percent < min || node_percent < min
     });
     let failed =
         below || !result.findings.is_empty() || (options.require_pass && !failing.is_empty());
@@ -355,8 +393,11 @@ pub fn coverage_command(root: &Path, options: &CoverageOptions) -> Result<ExitCo
                 "stale": stale,
                 "passing": passing.len(),
                 "passing_percent": passing_percent,
+                "nodes_passing": nodes_passing.len(),
+                "nodes_passing_percent": nodes_passing_percent,
+                "nodes_without_test": nodes_without_test,
                 "failing": failing,
-                "skipped": skipped,
+                "skipped": by_status(results::Status::Skipped),
                 "no_result": no_result,
             })),
             "failed": failed,
@@ -416,17 +457,44 @@ pub fn coverage_command(root: &Path, options: &CoverageOptions) -> Result<ExitCo
         if imported.is_some() {
             list("failing", &failing, options.all);
             list("no matching result", &no_result, options.all);
-            outln!(
-                "passing:      {} of {} ({:.0}%){}",
-                passing.len(),
-                result.scenarios,
-                passing_percent,
-                if skipped.is_empty() {
+            if options.require_pass {
+                list(
+                    "nodes only another node verifies, with no test result",
+                    &nodes_without_test,
+                    options.all,
+                );
+            }
+            let line = |part: usize, whole: usize, percent: f64, skipped: usize| {
+                if whole == 0 {
+                    return "n/a".to_string();
+                }
+                let skipped = if skipped == 0 {
                     String::new()
                 } else {
-                    format!(", {} skipped", skipped.len())
-                }
+                    format!(", {skipped} skipped")
+                };
+                format!("{part} of {whole} ({percent:.0}%){skipped}")
+            };
+            outln!(
+                "passing:      {}",
+                line(
+                    passing.len(),
+                    result.scenarios,
+                    passing_percent,
+                    skipped.len()
+                )
             );
+            if result.nodes > 0 {
+                outln!(
+                    "passing stories, use cases, rules, statements: {}",
+                    line(
+                        nodes_passing.len(),
+                        result.nodes,
+                        nodes_passing_percent,
+                        nodes_skipped.len()
+                    )
+                );
+            }
             if stale {
                 outln!("note: the test results are from another commit than HEAD");
             }
