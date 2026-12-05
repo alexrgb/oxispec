@@ -53,6 +53,29 @@ pub fn impact(
     Impact { paths, ids, nodes }
 }
 
+/// The findings a change is told about. One that is reported once for many nodes is kept
+/// when any of them is in scope, and then points at that one, a changed node first.
+// spec: REQ-IMPACT-0001
+pub fn scoped(findings: Vec<Finding>, impact: &Impact) -> Vec<Finding> {
+    findings
+        .into_iter()
+        .filter_map(|mut f| {
+            if in_scope(&f, impact) {
+                return Some(f);
+            }
+            let (path, id) = f
+                .also
+                .iter()
+                .find(|(_, id)| impact.ids.contains(id))
+                .or_else(|| f.also.iter().find(|(path, _)| impact.paths.contains(path)))?
+                .clone();
+            f.path = Some(path);
+            f.id = Some(id);
+            Some(f)
+        })
+        .collect()
+}
+
 /// Whether a finding belongs to a node in scope. A finding counts when it is
 /// in an in-scope file, or about an in-scope ID. The second rule keeps a
 /// duplicate ID visible when the changed file is not the one it is reported on.
@@ -128,6 +151,23 @@ mod tests {
         let g = graph(&[("a.md", A), ("b.md", b)]);
         let i = impact(&g, &set(&["a.md"]), &ids(&[]));
         assert_eq!(i.paths, set(&["a.md", "b.md"]));
+    }
+
+    // verifies: REQ-IMPACT-0001.S7
+    #[test]
+    fn a_finding_for_many_nodes_is_kept_when_any_of_them_changed() {
+        let a = "---\nid: US-A-0001\ntype: user-story\nlinks:\n  frobs: US-A-0002\n---\n";
+        let b = "---\nid: US-A-0002\ntype: user-story\n---\n";
+        let c = "---\nid: US-A-0003\ntype: user-story\nlinks:\n  frobs: US-A-0002\n---\n";
+        let g = graph(&[("a.md", a), ("b.md", b), ("c.md", c)]);
+        let kept = |changed: &str| scoped(check(&g), &impact(&g, &set(&[changed]), &ids(&[])));
+        let found = kept("c.md");
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].code, "W004");
+        assert_eq!(found[0].path.as_deref(), Some(Path::new("c.md")));
+        assert_eq!(found[0].id.as_deref(), Some("US-A-0003"));
+        assert_eq!(kept("a.md")[0].path.as_deref(), Some(Path::new("a.md")));
+        assert!(scoped(check(&g), &impact(&g, &set(&["other.md"]), &ids(&[]))).is_empty());
     }
 
     // verifies: REQ-IMPACT-0001.S5
