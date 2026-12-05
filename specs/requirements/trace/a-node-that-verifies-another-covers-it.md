@@ -25,3 +25,7 @@ The system SHALL count a node of the type `user-story`, `use-case`, `business-ru
 #### Scenario: The verifying node is named in JSON {#S4}
 - **WHEN** `trace --json` is run on a story that a test-case node verifies
 - **THEN** the entry under `verified_by` carries the ID of that node in `node`, next to its path and line
+
+#### Scenario: A range of IDs in one link {#S5}
+- **WHEN** a test case links `verifies: US-A-0001..0003` and the three stories exist
+- **THEN** `coverage` counts each of them as verified and `trace US-A-0002` lists the test case

@@ -403,9 +403,17 @@ pub fn from_links(graph: &Graph, at_origin: bool) -> Vec<Annotation> {
             ("implements", Kind::Implements),
             ("verifies", Kind::Verifies),
         ] {
-            for target in node.links.get(name).into_iter().flatten() {
+            // spec: REQ-IDS-0002
+            // A range stands for its IDs here as it does for `check`.
+            let targets = node.links.get(name).into_iter().flatten().flat_map(|t| {
+                crate::refs::expand_range(t).map_or_else(
+                    || vec![t.clone()],
+                    |ids| ids.iter().map(|id| graph.canonical(id)).collect(),
+                )
+            });
+            for target in targets {
                 out.push(Annotation {
-                    target: target.clone(),
+                    target,
                     kind,
                     path: node.path.clone(),
                     line: node
@@ -797,6 +805,44 @@ def test_idle(): pass
         let c = coverage(&g, &[], None);
         assert_eq!((c.nodes, c.nodes_verified), (2, 1));
         assert_eq!(c.nodes_unverified, vec!["US-A-0002".to_string()]);
+    }
+
+    // verifies: REQ-TRACE-0010.S5
+    #[test]
+    fn a_range_in_a_link_of_a_node_covers_each_id() {
+        let story = |n: u32| format!("---\nid: US-A-000{n}\ntype: user-story\n---\n# S\n");
+        let case =
+            "---\nid: TC-A-0001\ntype: test-case\nlinks:\n  verifies: US-A-0001..0003\n---\n";
+        let alias = "---\nid: US-B-0001\ntype: user-story\naliases: [US-A-0004]\n---\n# S\n";
+        let other =
+            "---\nid: TC-A-0002\ntype: test-case\nlinks:\n  verifies: US-A-0004..0004\n---\n";
+        let texts = [
+            story(1),
+            story(2),
+            story(3),
+            case.into(),
+            alias.into(),
+            other.into(),
+        ];
+        let g = Graph::from_nodes(
+            texts
+                .iter()
+                .enumerate()
+                .filter_map(|(i, t)| parse_file_text(Path::new(&format!("{i}.md")), t).0)
+                .collect(),
+        );
+        let c = coverage(&g, &[], None);
+        assert_eq!(
+            (c.nodes, c.nodes_verified),
+            (4, 4),
+            "{:?}",
+            c.nodes_unverified
+        );
+        assert!(
+            from_links(&g, false)
+                .iter()
+                .any(|a| a.target == "US-A-0002" && a.node.as_deref() == Some("TC-A-0001"))
+        );
     }
 
     #[test]
