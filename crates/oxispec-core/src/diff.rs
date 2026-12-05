@@ -227,19 +227,42 @@ pub struct GraphDiff {
 
 /// Findings are compared by what they say about which node, not by where
 /// the node's file is, so moving a file does not make its findings new.
-fn finding_key(f: &Finding) -> String {
-    match &f.id {
-        Some(id) => format!("{}|{id}|{}", f.code, f.message),
+fn finding_key(f: &Finding, id: Option<&str>) -> String {
+    let what = f.subject.as_deref().unwrap_or(&f.message);
+    match id {
+        Some(id) => format!("{}|{id}|{what}", f.code),
         None => format!(
-            "{}||{}|{}",
+            "{}||{}|{what}",
             f.code,
             f.path
                 .as_ref()
                 .map(|p| p.display().to_string())
                 .unwrap_or_default(),
-            f.message
         ),
     }
+}
+
+/// One key for each node a finding is about: one, unless it is reported once for many nodes.
+fn finding_keys(f: &Finding) -> impl Iterator<Item = String> {
+    std::iter::once(finding_key(f, f.id.as_deref()))
+        .chain(f.also.iter().map(|(_, id)| finding_key(f, Some(id))))
+}
+
+/// The finding if it says something `old` did not: about its node, or else about one of the other
+/// nodes it stands for, which it then points at.
+// spec: REQ-DIFF-0002
+fn introduced(mut f: Finding, old: &BTreeSet<String>) -> Option<Finding> {
+    if !old.contains(&finding_key(&f, f.id.as_deref())) {
+        return Some(f);
+    }
+    let (path, id) = f
+        .also
+        .iter()
+        .find(|(_, id)| !old.contains(&finding_key(&f, Some(id))))?
+        .clone();
+    f.path = Some(path);
+    f.id = Some(id);
+    Some(f)
 }
 
 fn reportable(f: &Finding) -> bool {
@@ -282,12 +305,12 @@ pub fn diff_graphs(old: &Graph, new: &Graph) -> GraphDiff {
     let old_keys: BTreeSet<String> = old_findings
         .iter()
         .filter(|f| reportable(f))
-        .map(finding_key)
+        .flat_map(finding_keys)
         .collect();
     let new_keys: BTreeSet<String> = new_findings
         .iter()
         .filter(|f| reportable(f))
-        .map(finding_key)
+        .flat_map(finding_keys)
         .collect();
     GraphDiff {
         added,
@@ -295,11 +318,13 @@ pub fn diff_graphs(old: &Graph, new: &Graph) -> GraphDiff {
         changed,
         new_findings: new_findings
             .into_iter()
-            .filter(|f| reportable(f) && !old_keys.contains(&finding_key(f)))
+            .filter(reportable)
+            .filter_map(|f| introduced(f, &old_keys))
             .collect(),
+        // A finding for many nodes is fixed when it is true of none of them any more.
         fixed_findings: old_findings
             .into_iter()
-            .filter(|f| reportable(f) && !new_keys.contains(&finding_key(f)))
+            .filter(|f| reportable(f) && !finding_keys(f).any(|k| new_keys.contains(&k)))
             .collect(),
     }
 }
@@ -456,6 +481,67 @@ mod tests {
         let better = diff_graphs(&new, &old);
         assert!(better.new_findings.is_empty());
         assert_eq!(better.fixed_findings.len(), 1);
+    }
+
+    // verifies: REQ-DIFF-0002.S4
+    #[test]
+    fn a_message_that_quotes_other_files_does_not_make_a_finding_new() {
+        let user = |id: &str| requirement(id, "links:\n  mystery: REQ-A-0001\n", BODY);
+        let plain = requirement("REQ-A-0002", "", BODY);
+        let loose = ("loose.md", "---\nid: DOC-B-0001\n---\n".to_string());
+        let other = ("c.md", "---\nid: DOC-C-0001\ntype: adr\n---\n".to_string());
+        let of = |files: &[(&str, String)]| {
+            Graph::from_sources(
+                files
+                    .iter()
+                    .map(|(p, t)| (PathBuf::from(p), t.clone().into_bytes())),
+            )
+        };
+        let codes = |found: &[Finding]| {
+            found
+                .iter()
+                .filter(|f| matches!(f.code, "W004" | "W031"))
+                .map(|f| (f.code, f.id.clone().unwrap_or_default()))
+                .collect::<Vec<_>>()
+        };
+        let old = of(&[
+            ("a.md", user("REQ-A-0001")),
+            ("b.md", user("REQ-A-0002")),
+            loose.clone(),
+        ]);
+        // One user of the kind less, and a node that gives the W031 a hint.
+        let new = of(&[
+            ("a.md", user("REQ-A-0001")),
+            ("b.md", plain),
+            loose.clone(),
+            ("d.md", "---\nid: DOC-B-0002\ntype: adr\n---\n".to_string()),
+        ]);
+        let diff = diff_graphs(&old, &new);
+        assert_eq!(codes(&diff.new_findings), []);
+        assert_eq!(codes(&diff.fixed_findings), []);
+
+        // A node that starts to use the kind is new, and the finding points at it.
+        let new = of(&[
+            ("a.md", user("REQ-A-0001")),
+            ("b.md", user("REQ-A-0002")),
+            ("e.md", user("REQ-A-0003")),
+            loose,
+            other,
+        ]);
+        let diff = diff_graphs(&old, &new);
+        assert_eq!(
+            codes(&diff.new_findings),
+            [("W004", "REQ-A-0003".to_string())]
+        );
+        assert_eq!(codes(&diff.fixed_findings), []);
+
+        // Gone from every node: fixed.
+        let diff = diff_graphs(&old, &of(&[("a.md", requirement("REQ-A-0001", "", BODY))]));
+        assert!(
+            codes(&diff.fixed_findings)
+                .iter()
+                .any(|(c, _)| *c == "W004")
+        );
     }
 
     // verifies: REQ-DIFF-0002.S3

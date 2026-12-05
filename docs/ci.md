@@ -12,7 +12,7 @@ oxispec ci --base origin/main \
 
 - **Base.** `--base` defaults to `origin/main`. The comparison point is the merge base of that ref and `HEAD`, so a pull request is not blamed for work that landed on `main` after it branched. The history has to be there: with `actions/checkout` set `fetch-depth: 0`. A missing ref or a shallow clone stops with an explanation (exit code 2).
 - **What is compared.** The base side is read from git. The other side is the working tree, so run it on a checkout of the pull request, or locally with uncommitted edits.
-- **Exit codes.** 1 when the change introduces an error, or a warning with `--strict`. 0 otherwise. Findings that were already there are counted (`existing_findings`) but never fail the run.
+- **Exit codes.** 1 when the change introduces an error, or a warning with `--strict`. 0 otherwise. Findings that were already there are counted (`existing_findings`) but never fail the run. A warning whose text changes only because of other files, such as the number of nodes that use an unknown link kind (`W004`), is still the same warning; a node that starts to use the kind is new.
 - **Touched nodes.** The changed nodes, plus the nodes that link to them, are listed in the JSON output and become the test cases in the JUnit report.
 - **Size of the change.** The report says whether the change is breaking, added or only edited, with the same rules as [releases](format.md#releases).
 

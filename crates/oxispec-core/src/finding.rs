@@ -24,6 +24,10 @@ pub struct Finding {
     /// A report limited to changed files looks at these too. It is not part of the output.
     #[serde(skip)]
     pub also: Vec<(PathBuf, String)>,
+    /// What stays the same of a message that also counts or quotes other files. A comparison of
+    /// two states uses it in place of the message. It is not part of the output.
+    #[serde(skip)]
+    pub subject: Option<String>,
 }
 
 impl Finding {
@@ -36,6 +40,7 @@ impl Finding {
             line: None,
             id: None,
             also: Vec::new(),
+            subject: None,
         }
     }
 
