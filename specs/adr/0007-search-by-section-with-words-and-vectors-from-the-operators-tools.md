@@ -94,7 +94,20 @@ oxispec lists, for each language, the sections whose words are missing or older 
 
 ### 5. Vectors, from a command
 
-With an embedding command configured, oxispec sends it sections and queries as JSON lines (`{"id", "text"}`) and reads `{"id", "vector"}` back. The results by words and by vectors are merged with reciprocal rank fusion. The operator chooses a model that covers the project's languages. Vectors are derived data under `.oxispec/cache/`, keyed by the hash of the section and the name of the model; another name means they are made again. The first vector index is a flat file searched in full; the other adapters of the design come when a project needs them.
+With an embedding command configured, oxispec sends it sections and queries as JSON lines (`{"id", "kind", "text"}`, where `kind` is `section` or `query`) and reads `{"id", "vector"}` back. The results by words and by vectors are merged with reciprocal rank fusion. The operator chooses a model that covers the project's languages. Vectors are derived data under `.oxispec/cache/`, keyed by the hash of the section and the name of the model; another name means they are made again. The first vector index is a flat file searched in full; the other adapters of the design come when a project needs them.
+
+Vectors of sections are made **only when asked for**, by `oxispec index --vectors`, which first says how many sections have none or an old one. A search makes the vector of the query and nothing else, and only in a project that has vectors; sections without a current vector are found by words. So a search never turns into a long run, and never sends a project to a service by surprise.
+
+```yaml
+# the user's own settings, such as ~/.config/oxispec/config.yaml
+embedding:
+  command: [python3, /home/me/.config/oxispec/embed-ollama.py]   # run without a shell
+  model: bge-m3                                                  # passed to the command in OXISPEC_MODEL
+```
+
+The repository carries **example commands** to take as they are or change: one for a model on the same machine, served by Ollama, and one for a hosted service with an OpenAI-compatible API. They are short scripts outside the program. A key of a service is read by the script from its environment; oxispec never reads it.
+
+A **setup skill** has the agent ask whether the model is to be local or external, put the example in place, try it on one line and run the indexing. Before an external service is set up, it says that the text of the documents will be sent there and waits for a yes.
 
 The command is **read only from the user's own settings, never from a file of the repository**, so that cloning a project and searching it cannot run a program of the project's choosing. When the command is absent or fails, search works by words and says so. A caller over MCP or HTTP never supplies a command.
 
@@ -128,7 +141,7 @@ Each is its own iteration and pull request.
 3. Sections, and documents that are not nodes.
 4. Several languages.
 5. Related words and the skill.
-6. Vectors from a command. Kept only if it finds what steps 2 to 5 do not.
+6. Vectors from a command, with `oxispec index --vectors`, the example commands and the setup skill. Kept only if it finds what steps 2 to 5 do not.
 
 ## Consequences
 
@@ -136,5 +149,7 @@ Each is its own iteration and pull request.
 - Results change in shape: a hit can have no node ID, and has a section and a line. The JSON output and the MCP answer change, and a client that expects `id` on every hit has to allow for none.
 - Partial matches make `no matches` rare. A caller has to read the mark to tell a weak result from a strong one.
 - Related words add files to review, more with every language, and they can be wrong. They are not specifications: only search reads them.
+- Vectors need a second action after documents change. Until it is taken, the changed sections are found by words only.
+- The example commands follow the APIs of other projects and have to be kept working.
 - Related words and vectors depend on the agent and the model that made them, so two operators can get different results from the same documents.
 - The index grows with the number of sections and languages. The times above will rise, and `docs/search.md` has to be measured again.
