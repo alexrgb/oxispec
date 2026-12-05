@@ -21,3 +21,7 @@ The system SHALL not read a markdown file that matches a glob of `ignore:` in th
 #### Scenario: The type of the other IDs of the family {#S3}
 - **WHEN** a file has `id: US-A-0003` and no `type`, and the other nodes whose ID starts with `US-` are all `user-story`
 - **THEN** W031 names that type; when there are no such nodes, or their types differ, it names none
+
+#### Scenario: An ignored file at an earlier revision {#S4}
+- **WHEN** a file that `ignore:` lists is committed and `diff` or `ci` compares the unchanged project with that commit
+- **THEN** no node is reported as removed and no finding as fixed, since the revision is read with the `ignore:` the project has now

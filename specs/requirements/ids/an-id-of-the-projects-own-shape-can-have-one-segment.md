@@ -17,3 +17,7 @@ The system SHALL accept as the ID or an alias of a node a string that matches a 
 #### Scenario: A link to it and an alias for it {#S2}
 - **WHEN** a test case links to `T06` with `verifies`, and another node has the alias `LLM08` that matches a pattern
 - **THEN** the link is not dangling, `trace T06` lists the test case, and the alias is accepted
+
+#### Scenario: A one-segment ID at an earlier revision {#S3}
+- **WHEN** a project with a node `T06` and its pattern in `ids:` is committed and compared with that commit without a change
+- **THEN** no finding is reported as new or fixed, since the revision is read with the `ids:` and `external:` the project has now

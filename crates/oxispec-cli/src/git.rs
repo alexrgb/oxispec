@@ -288,10 +288,21 @@ fn plain_graph_at(root: &Path, revision: &Revision) -> Result<(Graph, bool)> {
         .filter_map(|(name, content)| content.map(|bytes| (name, bytes)))
         .collect();
     // The rows and sections that `sources:` reads, found in the same files. The settings are the
-    // ones the project has now, since the config of the revision may not have them yet.
-    let sources = oxispec_core::config::load(root)
-        .map(|c| c.sources)
+    // ones the project has now, since the config of the revision may not have them yet. The same
+    // goes for `ignore:`, `ids:` and `external:`: read otherwise than the working tree, an
+    // unchanged project would look changed.
+    // spec: REQ-FORMAT-0010
+    // spec: REQ-IDS-0004
+    let config = oxispec_core::config::load(root).ok();
+    let sources = config
+        .as_ref()
+        .map(|c| c.sources.clone())
         .unwrap_or_default();
+    let refs = config
+        .as_ref()
+        .and_then(|c| oxispec_core::refs::Refs::new(&c.ids, &c.external).ok())
+        .unwrap_or_default();
+    let skipped = oxispec_core::index::ignored(&config.map(|c| c.ignore).unwrap_or_default());
     let sourced = if sources.is_empty() {
         None
     } else {
@@ -313,13 +324,14 @@ fn plain_graph_at(root: &Path, revision: &Revision) -> Result<(Graph, bool)> {
     let graph = Graph::from_sources(
         pairs
             .into_iter()
+            .filter(|(name, _)| !skipped(name))
             .map(|(name, bytes)| (PathBuf::from(name), bytes)),
     );
     let graph = match sourced {
         Some((nodes, findings)) => graph.with_sourced(nodes, findings),
         None => graph,
     };
-    Ok((graph, configured))
+    Ok((graph.with_refs(refs), configured))
 }
 
 /// The newest `limit` commits that changed a file, following it across renames.
@@ -451,7 +463,15 @@ pub fn changes(root: &Path, base: &str) -> Result<Changes> {
     if let Some(oid) = base_commit {
         let prefix = prefix(root)?;
         let specs: Vec<String> = files.iter().map(|n| format!("{oid}:{prefix}{n}")).collect();
+        let skipped = oxispec_core::index::ignored(
+            &oxispec_core::config::load(root)
+                .map(|c| c.ignore)
+                .unwrap_or_default(),
+        );
         for (name, content) in files.iter().zip(read_objects(root, &specs)?) {
+            if skipped(name) {
+                continue;
+            }
             let text = content.map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
             if let Some(text) = text
                 && let (Some(node), _) = parse_file_text(Path::new(name), &text)

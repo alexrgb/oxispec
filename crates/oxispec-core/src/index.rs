@@ -341,18 +341,32 @@ fn fingerprint(root: &Path, found: &[(PathBuf, String)]) -> Option<u64> {
     Some(u64::from_le_bytes(digest.as_bytes()[..8].try_into().ok()?))
 }
 
+/// The test of `ignore:`: whether a file, given relative to the project root with `/`
+/// separators, is one the project does not read as a node.
 // spec: REQ-FORMAT-0010
-fn walk(root: &Path) -> Vec<(PathBuf, String)> {
-    let skipped = crate::config::load(root)
-        .ok()
-        .filter(|c| !c.ignore.is_empty())
-        .and_then(|c| {
+pub fn ignored(globs: &[String]) -> impl Fn(&str) -> bool + use<> {
+    let matcher = (!globs.is_empty())
+        .then(|| {
             let mut builder = ignore::overrides::OverrideBuilder::new("/");
-            for glob in &c.ignore {
+            for glob in globs {
                 builder.add(glob).ok()?;
             }
             builder.build().ok()
-        });
+        })
+        .flatten();
+    move |key| {
+        matcher
+            .as_ref()
+            .is_some_and(|o| o.matched(key, false).is_whitelist())
+    }
+}
+
+fn walk(root: &Path) -> Vec<(PathBuf, String)> {
+    let skipped = ignored(
+        &crate::config::load(root)
+            .map(|c| c.ignore)
+            .unwrap_or_default(),
+    );
     // A folder with a project of its own (a product) is not walked: its documents are its own.
     let top = root.to_path_buf();
     let walker = ignore::WalkBuilder::new(root)
@@ -373,10 +387,7 @@ fn walk(root: &Path) -> Vec<(PathBuf, String)> {
         // Paths are kept with `/` separators on every platform, so output and
         // JSON look the same everywhere and match what git reports.
         let key = key_of(path.strip_prefix(root).unwrap_or(path));
-        if skipped
-            .as_ref()
-            .is_some_and(|o| o.matched(&key, false).is_whitelist())
-        {
+        if skipped(&key) {
             continue;
         }
         found.push((path.to_path_buf(), key));
