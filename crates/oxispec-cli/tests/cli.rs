@@ -2608,6 +2608,64 @@ fn require_pass_counts_a_story_only_when_its_test_passed() {
     assert_eq!(v["results"]["nodes_without_test"][0], "US-A-0001");
 }
 
+// verifies: REQ-FORMAT-0010.S4
+// verifies: REQ-IDS-0004.S3
+#[test]
+fn a_revision_is_read_with_the_ignore_and_ids_of_the_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    git(p, &["init", "-q", "-b", "main"]);
+    assert_eq!(run(p, &["init", "--preset", "standard"]).code, 0);
+    let config = p.join(".oxispec/config.yaml");
+    let mut text = fs::read_to_string(&config).unwrap();
+    text.push_str(
+        "ignore:\n- 'specs/templates/**'\nids:\n  T: { pattern: 'T[0-9]{2}', node: true }\n",
+    );
+    fs::write(&config, text).unwrap();
+    fs::create_dir_all(p.join("specs/templates")).unwrap();
+    // Read as a node, the template would have a dangling link.
+    fs::write(
+        p.join("specs/templates/story.md"),
+        "---\nid: US-T-0001\ntype: user-story\nlinks:\n  verifies: US-NOPE-0001\n---\n# T\n",
+    )
+    .unwrap();
+    fs::write(
+        p.join("specs/threat.md"),
+        "---\nid: T06\ntype: threat\n---\n# A threat\n",
+    )
+    .unwrap();
+    fs::write(
+        p.join("specs/case.md"),
+        "---\nid: TC-A-0001\ntype: test-case\nlinks:\n  verifies: T06\n---\n# Case\n",
+    )
+    .unwrap();
+    git(p, &["add", "-A"]);
+    git(p, &["commit", "-qm", "base"]);
+
+    let out = run(p, &["diff", "main"]);
+    assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
+    assert!(
+        out.stdout.contains("no changes to any node"),
+        "{}",
+        out.stdout
+    );
+    assert!(out.stdout.contains("0 new, 0 fixed"), "{}", out.stdout);
+    let out = run(p, &["ci", "--base", "main", "--strict"]);
+    assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
+    assert!(out.stdout.contains("0 fixed"), "{}", out.stdout);
+
+    // A change to the template is not a change to a node, and a real change still is one.
+    fs::write(
+        p.join("specs/templates/story.md"),
+        "---\nid: US-A-0009\n---\n",
+    )
+    .unwrap();
+    fs::remove_file(p.join("specs/case.md")).unwrap();
+    let out = run(p, &["diff", "main"]);
+    assert!(out.stdout.contains("TC-A-0001"), "{}", out.stdout);
+    assert!(!out.stdout.contains("US-"), "{}", out.stdout);
+}
+
 // verifies: REQ-RELEASE-0002.S3
 #[test]
 fn a_release_waits_for_confirmed_links_and_passing_tests() {
