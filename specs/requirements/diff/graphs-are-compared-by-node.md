@@ -18,3 +18,7 @@ The system SHALL report the nodes added, removed and changed between two graphs,
 #### Scenario: A move {#S3}
 - **WHEN** a file moves and keeps its findings
 - **THEN** none of them is new
+
+#### Scenario: A message that quotes other files {#S4}
+- **WHEN** a warning's text changes only because of other files (the number of nodes that use an unknown link kind, the type hint of an `id` with no `type`)
+- **THEN** it is not new and not fixed; a node that starts to use the unknown kind is new, and the finding points at it

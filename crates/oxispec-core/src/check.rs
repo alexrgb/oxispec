@@ -47,6 +47,7 @@ fn type_hints(graph: &Graph, findings: &mut [Finding]) {
             .collect();
         if let (1, Some(ty)) = (types.len(), types.first()) {
             let hint = format!(" (other `{first}-` IDs here have `type: {ty}`)");
+            finding.subject = Some(finding.message.clone());
             finding.message.push_str(&hint);
         }
     }
@@ -270,6 +271,7 @@ fn link_kinds(graph: &Graph, out: &mut Vec<Finding>) {
         )
         .at(&first.path, Some(1))
         .node(&first.id);
+        finding.subject = Some(kind.to_string());
         finding.also = nodes[1..]
             .iter()
             .map(|n| (n.path.clone(), n.id.clone()))
