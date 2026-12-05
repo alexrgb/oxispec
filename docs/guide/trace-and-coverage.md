@@ -54,7 +54,7 @@ oxispec results import junit.xml     # or go test -json output
 oxispec coverage --require-pass
 ```
 
-## When code or specs move on
+A story, use case, rule or statement counts here only when a test that names it passed. A link from a test-case node alone is not a test result.\n\n## When code or specs move on
 
 `oxispec suspect` lists links where the code or the spec changed after a person last confirmed they agree. Look at the pair, and if they still agree:
 

@@ -1,7 +1,8 @@
 //! Test results, and what they say about scenarios.
 //!
-//! A scenario is *verified* when a test names it. It is *passing* when the
-//! tests that name it ran and passed. This module reads results from JUnit
+//! A scenario, or a node of the types in [`crate::trace::TESTED_TYPES`], is
+//! *verified* when a test names it. It is *passing* when the tests that name it
+//! ran and passed. This module reads results from JUnit
 //! XML (what most test runners can write) and `go test -json`, and matches
 //! them to the tests found by [`crate::trace`].
 
@@ -263,9 +264,11 @@ pub enum Status {
     NoResult,
 }
 
-/// Per scenario, from the annotations and the results. A scenario is a
-/// node ID with its anchor, like `REQ-A-0001.S1`. A result also names a
-/// scenario when its own name has the ID in brackets.
+/// Per scenario and per tested node, from the annotations and the results. A
+/// scenario is a node ID with its anchor, like `REQ-A-0001.S1`; a tested node
+/// (see [`crate::trace::TESTED_TYPES`]) is its ID. A result also names one when
+/// its own name has the ID in brackets.
+// spec: REQ-RESULTS-0001
 pub fn scenario_status(
     graph: &Graph,
     annotations: &[Annotation],
@@ -289,6 +292,14 @@ pub fn scenario_status(
                 .map(|a| format!("{}.{a}", n.id))
         })
         .collect();
+    // A story or a rule has no scenarios: a test names the node itself.
+    let tested: BTreeSet<&str> = graph
+        .nodes
+        .iter()
+        .filter(|n| crate::trace::TESTED_TYPES.contains(&n.ty.as_str()))
+        .map(|n| n.id.as_str())
+        .collect();
+    let known = |id: &str| scenario_ids.contains(id) || tested.contains(id);
     // The scenarios of a requirement, for a `verifies` that names the whole.
     let of_node = |base: &str| -> Vec<&String> {
         scenario_ids
@@ -300,12 +311,13 @@ pub fn scenario_status(
     for a in annotations.iter().filter(|a| a.kind == Kind::Verifies) {
         let symbol = a.symbol.as_ref().map(|s| s.name.as_str());
         let targets: Vec<String> = match id::parse(&a.target) {
-            Some(p) if p.child.is_some() => vec![a.target.clone()],
-            Some(p) => of_node(p.base).into_iter().cloned().collect(),
-            None => Vec::new(),
+            Some(p) if p.child.is_none() && !tested.contains(a.target.as_str()) => {
+                of_node(p.base).into_iter().cloned().collect()
+            }
+            _ => vec![a.target.clone()],
         };
         for target in targets {
-            if scenario_ids.contains(&target) {
+            if known(&target) {
                 named.entry(target).or_default().push(symbol);
             }
         }
@@ -317,10 +329,9 @@ pub fn scenario_status(
             Path::new(""),
             &format!("// verifies: {}", brackets(&result.name)),
         ) {
-            if scenario_ids.contains(&annotation.target) {
-                seen.entry(annotation.target)
-                    .or_default()
-                    .push(result.outcome);
+            let target = graph.canonical(&annotation.target);
+            if known(&target) {
+                seen.entry(target).or_default().push(result.outcome);
                 continue;
             }
         }
@@ -525,6 +536,35 @@ mod tests {
         assert_eq!(s["REQ-A-0001.S1"], Status::Failing);
         assert_eq!(s["REQ-A-0001.S2"], Status::Failing);
         assert_eq!(s.len(), 3);
+    }
+
+    // verifies: REQ-RESULTS-0001.S2
+    #[test]
+    fn a_story_a_test_names_passes_or_fails_with_it() {
+        let nodes = [
+            "---\nid: US-A-0001\ntype: user-story\n---\n# One\n",
+            "---\nid: US-A-0002\ntype: user-story\n---\n# Two\n",
+        ];
+        let graph = Graph::from_nodes(
+            nodes
+                .iter()
+                .filter_map(|t| parse_file_text(Path::new("s.md"), t).0)
+                .collect(),
+        );
+        let found = scan_text(
+            Path::new("tests/a.rs"),
+            "// verifies: US-A-0001\n#[test]\nfn story() {}\n",
+        );
+        let s = scenario_status(
+            &graph,
+            &found,
+            &results(&[
+                ("a::story", Outcome::Fail),
+                ("two [US-A-0002]", Outcome::Pass),
+            ]),
+        );
+        assert_eq!(s["US-A-0001"], Status::Failing);
+        assert_eq!(s["US-A-0002"], Status::Passing);
     }
 
     #[test]
