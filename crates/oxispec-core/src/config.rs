@@ -326,6 +326,10 @@ fn parse_text(path: &Path, text: &str) -> Result<Config, Error> {
             ));
         }
     }
+    // spec: REQ-FORMAT-0010
+    if let Err(why) = crate::index::ignore_matcher(&config.ignore) {
+        return Err(Error::Yaml(path.to_path_buf(), format!("ignore: {why}")));
+    }
     if let Err(why) = crate::sources::validate(&config.sources) {
         return Err(Error::Yaml(path.to_path_buf(), format!("sources: {why}")));
     }

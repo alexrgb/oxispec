@@ -4,7 +4,7 @@ How OxiSpec reads your files. This describes what `oxispec check` accepts today.
 
 ## Nodes
 
-A **node** is a markdown file that starts with YAML frontmatter containing an `id` and a `type`. Files without frontmatter, or with frontmatter that has neither key, are ignored, so READMEs and site pages can live next to specs. A file with a `type` and no `id` is an error (E003). A file with an `id` and no `type` is not a node and gets a warning (W031), because documents written before oxispec often have an `id` of their own. `ignore:` in the config lists globs of files that are not read at all, such as templates.
+A **node** is a markdown file that starts with YAML frontmatter containing an `id` and a `type`. Files without frontmatter, or with frontmatter that has neither key, are ignored, so READMEs and site pages can live next to specs. A file with a `type` and no `id` is an error (E003). A file with an `id` and no `type` is not a node and gets a warning (W031), because documents written before oxispec often have an `id` of their own. `ignore:` in the config lists globs of files that are not read at all, such as templates. They are read as the lines of a `.gitignore`: `docs/templates` or `templates/` leaves out everything under the folder, and a line that starts with `!` takes a file back. An entry that is not a glob stops the command.
 
 ```markdown
 ---

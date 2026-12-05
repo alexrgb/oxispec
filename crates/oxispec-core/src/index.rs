@@ -342,23 +342,27 @@ fn fingerprint(root: &Path, found: &[(PathBuf, String)]) -> Option<u64> {
 }
 
 /// The test of `ignore:`: whether a file, given relative to the project root with `/`
-/// separators, is one the project does not read as a node.
+/// separators, is one the project does not read as a node. The globs are read as the
+/// lines of a `.gitignore`, so one that names a folder leaves out what is under it.
 // spec: REQ-FORMAT-0010
 pub fn ignored(globs: &[String]) -> impl Fn(&str) -> bool + use<> {
-    let matcher = (!globs.is_empty())
-        .then(|| {
-            let mut builder = ignore::overrides::OverrideBuilder::new("/");
-            for glob in globs {
-                builder.add(glob).ok()?;
-            }
-            builder.build().ok()
-        })
-        .flatten();
+    // The config refuses a glob that cannot be read, so there is none to lose here.
+    let matcher = ignore_matcher(globs).ok();
     move |key| {
         matcher
             .as_ref()
-            .is_some_and(|o| o.matched(key, false).is_whitelist())
+            .is_some_and(|m| m.matched_path_or_any_parents(key, false).is_ignore())
     }
+}
+
+/// The globs of `ignore:` as one matcher, or why one of them cannot be read.
+pub(crate) fn ignore_matcher(globs: &[String]) -> Result<ignore::gitignore::Gitignore, String> {
+    let mut builder = ignore::gitignore::GitignoreBuilder::new("");
+    builder.allow_unclosed_class(false);
+    for glob in globs {
+        builder.add_line(None, glob).map_err(|e| e.to_string())?;
+    }
+    builder.build().map_err(|e| e.to_string())
 }
 
 fn walk(root: &Path) -> Vec<(PathBuf, String)> {
@@ -587,6 +591,32 @@ mod tests {
 
     fn ids(graph: &Graph) -> Vec<&str> {
         graph.nodes.iter().map(|n| n.id.as_str()).collect()
+    }
+
+    // verifies: REQ-FORMAT-0010.S5
+    #[test]
+    fn an_ignore_entry_that_names_a_folder_leaves_out_what_is_under_it() {
+        let file = "docs/templates/deep/t.md";
+        for glob in [
+            "docs/templates",
+            "docs/templates/",
+            "/docs/templates",
+            "templates",
+            "templates/",
+            "docs/templates/**",
+        ] {
+            let skipped = ignored(&[glob.to_string()]);
+            assert!(skipped(file), "{glob}");
+            assert!(!skipped("docs/a.md"), "{glob}");
+        }
+        // A trailing slash names a folder, so a file of that name stays.
+        assert!(!ignored(&["templates/".to_string()])("docs/templates"));
+        let kept = ignored(&[
+            "docs/drafts/*.md".to_string(),
+            "!docs/drafts/keep.md".to_string(),
+        ]);
+        assert!(kept("docs/drafts/x.md"));
+        assert!(!kept("docs/drafts/keep.md"));
     }
 
     #[test]

@@ -2608,6 +2608,25 @@ fn require_pass_counts_a_story_only_when_its_test_passed() {
     assert_eq!(v["results"]["nodes_without_test"][0], "US-A-0001");
 }
 
+// verifies: REQ-FORMAT-0010.S6
+#[test]
+fn an_ignore_glob_that_cannot_be_read_stops_the_command() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    assert_eq!(run(p, &["init", "--preset", "standard"]).code, 0);
+    let config = p.join(".oxispec/config.yaml");
+    let mut text = fs::read_to_string(&config).unwrap();
+    text.push_str("ignore:\n- 'specs/templates'\n- 'specs/[x'\n");
+    fs::write(&config, text).unwrap();
+    let out = run(p, &["check"]);
+    assert_ne!(out.code, 0, "{}", out.stdout);
+    assert!(
+        out.stderr.contains("ignore:") && out.stderr.contains("specs/[x"),
+        "{}",
+        out.stderr
+    );
+}
+
 // verifies: REQ-FORMAT-0010.S4
 // verifies: REQ-IDS-0004.S3
 #[test]
