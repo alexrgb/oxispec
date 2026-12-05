@@ -381,6 +381,25 @@ mod tests {
         assert!(err.to_string().contains("external.KAN"), "{err}");
     }
 
+    // verifies: REQ-IDS-0005.S3
+    #[test]
+    fn a_key_the_long_form_of_a_pattern_does_not_have_is_refused() {
+        let err = parse_text(
+            path(),
+            "modules: [core]\nids:\n  T: { pattern: 'T[0-9]{2}', nodes: true }\n",
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(err.contains("nodes") && err.contains("node"), "{err}");
+        let config = parse_text(
+            path(),
+            "modules: [core]\nids:\n  T: { pattern: 'T[0-9]{2}', node: true }\n  TC: 'TC-[0-9]+'\n",
+        )
+        .unwrap();
+        assert!(config.ids["T"].needs_node());
+        assert!(!config.ids["TC"].needs_node());
+    }
+
     #[test]
     fn config_from_iteration_one_still_loads() {
         // No `format` and no `id_scheme`.

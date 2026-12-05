@@ -6,24 +6,59 @@
 //! to build a link to one. A range such as `TC-CAT-1200..1212` stands for the IDs between its ends.
 
 use std::collections::BTreeMap;
+use std::fmt;
 
 use regex::Regex;
-use serde::{Deserialize, Serialize};
+use serde::de::value::MapAccessDeserializer;
+use serde::de::{MapAccess, Visitor};
+use serde::{Deserialize, Deserializer, Serialize};
 
 /// The most IDs one range may stand for, so that a typo does not make a million of them.
 pub const MAX_RANGE: u64 = 1000;
 
 /// A pattern of `ids:`: a regular expression, or a regular expression with `node: true` when an ID
 /// of that shape must have a node (a link to one that has none is dangling, as for any node).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(untagged)]
 pub enum IdPattern {
     Plain(String),
-    Detailed {
-        pattern: String,
-        #[serde(default)]
-        node: bool,
-    },
+    Detailed { pattern: String, node: bool },
+}
+
+/// The long form of [`IdPattern`]. A key it does not have is an error: a misspelled `node:` would
+/// otherwise make the shape plain without a word.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Detailed {
+    pattern: String,
+    #[serde(default)]
+    node: bool,
+}
+
+// Written out because an untagged enum only says that no form matched, not which key is wrong.
+impl<'de> Deserialize<'de> for IdPattern {
+    // spec: REQ-IDS-0005
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Form;
+        impl<'de> Visitor<'de> for Form {
+            type Value = IdPattern;
+
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("a pattern, or `pattern` with `node`")
+            }
+
+            fn visit_str<E: serde::de::Error>(self, pattern: &str) -> Result<IdPattern, E> {
+                Ok(IdPattern::from(pattern))
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<IdPattern, A::Error> {
+                let Detailed { pattern, node } =
+                    Detailed::deserialize(MapAccessDeserializer::new(map))?;
+                Ok(IdPattern::Detailed { pattern, node })
+            }
+        }
+        deserializer.deserialize_any(Form)
+    }
 }
 
 impl IdPattern {
