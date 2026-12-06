@@ -185,6 +185,10 @@ pub struct SearchConfig {
     /// document that says nothing else.
     #[serde(default = "default_document_languages")]
     pub document_languages: Vec<String>,
+    /// Other languages people search in. A query is read in these too, and related words are
+    /// written in them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub query_languages: Vec<String>,
     /// The language of the documents that match a glob from the project folder, by glob. The
     /// first glob that matches a file decides, so the order in the file is kept.
     #[serde(default, skip_serializing_if = "Vec::is_empty", with = "in_order")]
@@ -232,6 +236,7 @@ impl Default for SearchConfig {
     fn default() -> Self {
         SearchConfig {
             document_languages: default_document_languages(),
+            query_languages: Vec::new(),
             paths: Vec::new(),
         }
     }
@@ -253,6 +258,7 @@ impl SearchConfig {
         let languages = self
             .document_languages
             .iter()
+            .chain(self.query_languages.iter())
             .chain(self.paths.iter().map(|(_, code)| code));
         for code in languages {
             if !known(code) {

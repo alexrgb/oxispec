@@ -204,6 +204,9 @@ impl TokenStream for PairStream<'_> {
 pub struct Languages {
     /// The languages the documents are written in. The first is the default.
     pub codes: Vec<String>,
+    /// These and the languages people search in, each once: what a query is read in and what
+    /// related words are written in.
+    pub all: Vec<String>,
     paths: Vec<(ignore::gitignore::Gitignore, String)>,
     /// Changes when the settings do, so an index made for others is made again.
     pub signature: String,
@@ -220,9 +223,19 @@ impl Languages {
                 Some((builder.build().ok()?, code.clone()))
             })
             .collect();
-        let text = format!("{:?}\0{:?}", config.document_languages, config.paths);
+        let text = format!(
+            "{:?}\0{:?}\0{:?}",
+            config.document_languages, config.query_languages, config.paths
+        );
+        let mut all = config.document_languages.clone();
+        for code in &config.query_languages {
+            if !all.contains(code) {
+                all.push(code.clone());
+            }
+        }
         Languages {
             codes: config.document_languages.clone(),
+            all,
             paths,
             signature: blake3::hash(text.as_bytes()).to_hex().to_string(),
         }
@@ -301,6 +314,7 @@ mod tests {
     fn the_language_of_a_file_comes_from_its_front_matter_then_its_path_then_the_default() {
         let config = SearchConfig {
             document_languages: vec!["en".into(), "de".into(), "ja".into()],
+            query_languages: vec![],
             paths: vec![("docs/de/**".into(), "de".into())],
         };
         let languages = Languages::new(&config);

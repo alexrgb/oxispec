@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use anyhow::{Result, bail};
-use oxispec_core::search::{SearchQuery, search};
+use oxispec_core::search::{NewWords, SearchQuery, WordsWanted, search, words_scan};
 use oxispec_core::{OUTPUT_SCHEMA_VERSION, config, index};
 use serde_json::json;
 
@@ -106,6 +106,97 @@ pub fn search_command(root: &Path, options: &SearchOptions) -> Result<()> {
         if let Some(snippet) = &hit.snippet {
             outln!("  {snippet}");
         }
+    }
+    Ok(())
+}
+
+/// `oxispec search-words list`: the sections that need related words.
+pub fn words_list(
+    root: &Path,
+    language: Option<&str>,
+    state: &str,
+    limit: usize,
+    json: bool,
+    cache: bool,
+) -> Result<()> {
+    config::load(root)?;
+    if !["todo", "missing", "old", "current", "all"].contains(&state) {
+        bail!("--state is todo, missing, old, current or all");
+    }
+    let graph = index::load(root, cache).0;
+    let all = words_scan(root, &graph);
+    if let Some(code) = language
+        && !all.iter().any(|w| w.language == code)
+    {
+        bail!("`{code}` is not in search.document_languages or search.query_languages");
+    }
+    let of_language: Vec<&WordsWanted> = all
+        .iter()
+        .filter(|w| language.is_none_or(|l| w.language == l))
+        .collect();
+    let count = |s: &str| of_language.iter().filter(|w| w.state == s).count();
+    let (missing, old, current) = (count("missing"), count("old"), count("current"));
+    let shown: Vec<&&WordsWanted> = of_language
+        .iter()
+        .filter(|w| match state {
+            "todo" => w.state != "current",
+            "all" => true,
+            s => w.state == s,
+        })
+        .take(limit)
+        .collect();
+    if json {
+        let out = json!({
+            "schema_version": OUTPUT_SCHEMA_VERSION,
+            "missing": missing,
+            "old": old,
+            "current": current,
+            "sections": shown,
+        });
+        println!("{}", serde_json::to_string_pretty(&out)?);
+        return Ok(());
+    }
+    println!("{missing} missing, {old} old, {current} current");
+    for w in shown {
+        println!(
+            "\n{}: write in {}, the section is in {}: {}:{} hash {}",
+            w.state, w.language, w.section_language, w.path, w.line, w.hash
+        );
+        if !w.section.is_empty() {
+            println!("  section: {}", w.section);
+        }
+        for line in w.text.lines().take(12) {
+            println!("  | {line}");
+        }
+    }
+    Ok(())
+}
+
+/// `oxispec search-words add`: keep the words an agent wrote.
+pub fn words_add(root: &Path, file: Option<&Path>, json: bool, cache: bool) -> Result<()> {
+    config::load(root)?;
+    let text = match file {
+        Some(f) => std::fs::read_to_string(f)?,
+        None => {
+            let mut text = String::new();
+            std::io::Read::read_to_string(&mut std::io::stdin(), &mut text)?;
+            text
+        }
+    };
+    let items: Vec<NewWords> = serde_json::from_str(&text).map_err(|e| {
+        anyhow::anyhow!(
+            "expected a JSON array of {{path, language, section, part, hash, words}}: {e}"
+        )
+    })?;
+    let graph = index::load(root, cache).0;
+    let kept = oxispec_core::search::words_add(root, &graph, &items)?;
+    if json {
+        println!(
+            "{}",
+            json!({"schema_version": OUTPUT_SCHEMA_VERSION, "kept": kept})
+        );
+    } else {
+        println!("kept the words of {kept} sections");
     }
     Ok(())
 }

@@ -1,5 +1,5 @@
 {
- "note": "Cells of `oxispec-stress search` for the search as of iteration 122. A change may find more, never less. Timings are not kept here: they depend on the machine.",
+ "note": "Cells of `oxispec-stress search` for the search as of iteration 123. A change may find more, never less. Timings are not kept here: they depend on the machine. An English query is asked for 20 results and its `first` is not kept: eight documents match it equally.",
  "sizes": {
   "100": {
    "cells": {
@@ -15,37 +15,37 @@
     },
     "english-query/de": {
      "first": 0,
-     "found": 0,
+     "found": 3,
      "of": 3
     },
     "english-query/es": {
      "first": 0,
-     "found": 0,
+     "found": 3,
      "of": 3
     },
     "english-query/fr": {
      "first": 0,
-     "found": 0,
+     "found": 3,
      "of": 3
     },
     "english-query/ja": {
      "first": 0,
-     "found": 0,
+     "found": 3,
      "of": 3
     },
     "english-query/pl": {
      "first": 0,
-     "found": 0,
+     "found": 3,
      "of": 3
     },
     "english-query/ru": {
      "first": 0,
-     "found": 0,
+     "found": 3,
      "of": 3
     },
     "english-query/zh": {
      "first": 0,
-     "found": 0,
+     "found": 3,
      "of": 3
     },
     "exact/de": {
@@ -109,8 +109,8 @@
      "of": 3
     },
     "form/pl": {
-     "first": 0,
-     "found": 0,
+     "first": 3,
+     "found": 3,
      "of": 3
     },
     "form/ru": {
@@ -199,43 +199,43 @@
      "of": 3
     },
     "synonym/de": {
-     "first": 0,
-     "found": 0,
+     "first": 3,
+     "found": 3,
      "of": 3
     },
     "synonym/en": {
-     "first": 0,
-     "found": 0,
+     "first": 2,
+     "found": 3,
      "of": 3
     },
     "synonym/es": {
-     "first": 0,
-     "found": 0,
+     "first": 3,
+     "found": 3,
      "of": 3
     },
     "synonym/fr": {
-     "first": 0,
-     "found": 0,
+     "first": 3,
+     "found": 3,
      "of": 3
     },
     "synonym/ja": {
-     "first": 0,
-     "found": 0,
+     "first": 3,
+     "found": 3,
      "of": 3
     },
     "synonym/pl": {
-     "first": 0,
-     "found": 0,
+     "first": 3,
+     "found": 3,
      "of": 3
     },
     "synonym/ru": {
-     "first": 0,
-     "found": 0,
+     "first": 3,
+     "found": 3,
      "of": 3
     },
     "synonym/zh": {
-     "first": 0,
-     "found": 0,
+     "first": 3,
+     "found": 3,
      "of": 3
     },
     "title/en": {
@@ -289,37 +289,37 @@
     },
     "english-query/de": {
      "first": 0,
-     "found": 0,
+     "found": 3,
      "of": 3
     },
     "english-query/es": {
      "first": 0,
-     "found": 0,
+     "found": 3,
      "of": 3
     },
     "english-query/fr": {
      "first": 0,
-     "found": 0,
+     "found": 3,
      "of": 3
     },
     "english-query/ja": {
      "first": 0,
-     "found": 0,
+     "found": 3,
      "of": 3
     },
     "english-query/pl": {
      "first": 0,
-     "found": 0,
+     "found": 3,
      "of": 3
     },
     "english-query/ru": {
      "first": 0,
-     "found": 0,
+     "found": 3,
      "of": 3
     },
     "english-query/zh": {
      "first": 0,
-     "found": 0,
+     "found": 3,
      "of": 3
     },
     "exact/de": {
@@ -383,8 +383,8 @@
      "of": 3
     },
     "form/pl": {
-     "first": 0,
-     "found": 0,
+     "first": 3,
+     "found": 3,
      "of": 3
     },
     "form/ru": {
@@ -473,43 +473,43 @@
      "of": 3
     },
     "synonym/de": {
-     "first": 0,
-     "found": 0,
+     "first": 3,
+     "found": 3,
      "of": 3
     },
     "synonym/en": {
-     "first": 0,
-     "found": 0,
+     "first": 2,
+     "found": 3,
      "of": 3
     },
     "synonym/es": {
-     "first": 0,
-     "found": 0,
+     "first": 3,
+     "found": 3,
      "of": 3
     },
     "synonym/fr": {
-     "first": 0,
-     "found": 0,
+     "first": 3,
+     "found": 3,
      "of": 3
     },
     "synonym/ja": {
-     "first": 0,
-     "found": 0,
+     "first": 3,
+     "found": 3,
      "of": 3
     },
     "synonym/pl": {
-     "first": 0,
-     "found": 0,
+     "first": 3,
+     "found": 3,
      "of": 3
     },
     "synonym/ru": {
-     "first": 0,
-     "found": 0,
+     "first": 3,
+     "found": 3,
      "of": 3
     },
     "synonym/zh": {
-     "first": 0,
-     "found": 0,
+     "first": 3,
+     "found": 3,
      "of": 3
     },
     "title/en": {
@@ -563,37 +563,37 @@
     },
     "english-query/de": {
      "first": 0,
-     "found": 0,
+     "found": 3,
      "of": 3
     },
     "english-query/es": {
      "first": 0,
-     "found": 0,
+     "found": 3,
      "of": 3
     },
     "english-query/fr": {
      "first": 0,
-     "found": 0,
+     "found": 2,
      "of": 3
     },
     "english-query/ja": {
      "first": 0,
-     "found": 0,
+     "found": 2,
      "of": 3
     },
     "english-query/pl": {
      "first": 0,
-     "found": 0,
+     "found": 2,
      "of": 3
     },
     "english-query/ru": {
      "first": 0,
-     "found": 0,
+     "found": 1,
      "of": 3
     },
     "english-query/zh": {
      "first": 0,
-     "found": 0,
+     "found": 1,
      "of": 3
     },
     "exact/de": {
@@ -657,8 +657,8 @@
      "of": 3
     },
     "form/pl": {
-     "first": 0,
-     "found": 0,
+     "first": 3,
+     "found": 3,
      "of": 3
     },
     "form/ru": {
@@ -747,43 +747,43 @@
      "of": 3
     },
     "synonym/de": {
-     "first": 0,
-     "found": 0,
+     "first": 3,
+     "found": 3,
      "of": 3
     },
     "synonym/en": {
-     "first": 0,
-     "found": 0,
+     "first": 2,
+     "found": 3,
      "of": 3
     },
     "synonym/es": {
-     "first": 0,
-     "found": 0,
+     "first": 3,
+     "found": 3,
      "of": 3
     },
     "synonym/fr": {
-     "first": 0,
-     "found": 0,
+     "first": 3,
+     "found": 3,
      "of": 3
     },
     "synonym/ja": {
-     "first": 0,
-     "found": 0,
+     "first": 3,
+     "found": 3,
      "of": 3
     },
     "synonym/pl": {
-     "first": 0,
-     "found": 0,
+     "first": 3,
+     "found": 3,
      "of": 3
     },
     "synonym/ru": {
-     "first": 0,
-     "found": 0,
+     "first": 3,
+     "found": 3,
      "of": 3
     },
     "synonym/zh": {
-     "first": 0,
-     "found": 0,
+     "first": 3,
+     "found": 3,
      "of": 3
     },
     "title/en": {

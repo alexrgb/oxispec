@@ -14,9 +14,24 @@ oxispec search postgres --json -n 5
 - **Ranking** is BM25. An ID match counts most, then a title match, then the text.
 - **Titles.** The heading, the `title:` of the front matter and the names of requirements are searched as titles. A node with no heading is shown under its `title:`, or the name of its first requirement.
 - **Names from code.** `refundPayment` is found whole and by its parts (`refund payment`, `refund`); `HTTPServer` by `http server`. `snake_case` is split at the underscores.
-- **Languages.** `search:` in `.oxispec/config.yaml` says what the documents are written in. `document_languages` lists the codes (default `[en]`; the first is the language of a file that says nothing else). `paths` maps a glob to a language, the first match deciding, and `language: de` in the front matter of a file comes before it. A language the engine has a stemmer for (`ar da nl en fi fr de el hu it no pt ro ru es sv ta tr`) is matched by stems, so `Rückerstattung` finds `Rückerstattungen`; any other (`pl`) by whole words; `ja`, `zh` and `th`, written without spaces, by overlapping pairs of characters, so `営業日` finds `五営業日以内`, and a sentence is found when half of its pairs are in the text. A file's text is also matched as written, so a language that is not listed still finds its exact words. A query is read with the analyzers of every language listed. A one-character query in a script without spaces finds nothing. A change of `document_languages` or `paths` makes the index again at the next search.
+- **Languages.** `search:` in `.oxispec/config.yaml` says what the documents are written in. `document_languages` lists the codes (default `[en]`; the first is the language of a file that says nothing else). `paths` maps a glob to a language, the first match deciding, and `language: de` in the front matter of a file comes before it. A language the engine has a stemmer for (`ar da nl en fi fr de el hu it no pt ro ru es sv ta tr`) is matched by stems, so `Rückerstattung` finds `Rückerstattungen`; any other (`pl`) by whole words; `ja`, `zh` and `th`, written without spaces, by overlapping pairs of characters, so `営業日` finds `五営業日以内`, and a sentence is found when half of its pairs are in the text. A file's text is also matched as written, so a language that is not listed still finds its exact words. A query is read with the analyzers of every language listed in `document_languages` and `query_languages`. A one-character query in a script without spaces finds nothing. A change of `document_languages` or `paths` makes the index again at the next search.
+- **Related words.** An agent can write translations, synonyms and word forms for a section, so that a query in another language, or in other words, finds it. They are kept in `.oxispec/search-words/<language>/` (commit them; they are not derived), apart from the documents, with the hash of the text they were written for. See [Related words](#related-words).
 - **Filters.** `--type` and `--status` take exact values and ask for nodes, so a document that is not a node is not returned with them. Because the MCP server and `serve` pass the types a limited token may read, such a token never sees a document that is not a node. Results show the ID, type, status, title, file, section, line and a snippet with the matched words in `**`.
 - **Scope.** The working tree, as `check` sees it. Searching an old revision (`--at`) is not built yet.
+
+## Related words
+
+`search.query_languages` in the config lists the languages people search in besides those of the documents (`document_languages`). A query is read in every one of them: each has its own stemmer, or whole words when the engine has none.
+
+```bash
+oxispec search-words list --limit 20      # sections with no words, or old ones, once for each language
+oxispec search-words list --language es --state all --json
+oxispec search-words add words.json       # or read from the input
+```
+
+`list` prints, for each section and each language of the project, the file, the headings, the line, the `hash` of the text and the text, and says how many sections have no words, old words or current words. An agent writes words for the sections it was given and sends them with `add`, in a JSON array: `[{"path": "docs/a.md", "language": "en", "section": "Cache > Decision", "part": 0, "hash": "…", "words": ["refund", "money back"]}]`. A section is named by its headings and by `part`, which is 0 unless a long section was cut. `add` keeps nothing, and says what to list again, when one entry is for a language the project does not list, a file that is not searched, a section that is not there, or a text that changed since it was listed. Words are cleaned: at most 40 for a section and 60 characters each. The `oxispec-write-search-words` skill tells an agent how to do this and how to ask again with other words when a search finds little. Which agent does it, a local one or an external one, is the operator's choice: oxispec runs no model.
+
+The words are indexed with a weight of half the text's, in the analyzer of their language, and are never shown as the text of a section. When the text of a section changes, its words become `old`: they are still used, and `list` offers the section again. Missing or old words never fail `check`. A words file that is added or edited makes the next search read only the document it is for again.
 
 ## The index
 
@@ -42,27 +57,29 @@ The first line is dominated by parsing the files, which `check` pays too. Search
 | Kind of query | en | de | fr | es | ru | pl | ja | zh |
 |---|---|---|---|---|---|---|---|---|
 | Words of the text | 3 (0) | 3 (0) | 3 (0) | 3 (0) | 3 (0) | 3 (0) | 3 (3) | 3 (3) |
-| Other forms of the words | 3 (0) | 3 (0) | 3 (0) | 3 (0) | 3 (0) | 0 | | |
+| Other forms of the words | 3 (0) | 3 (0) | 3 (0) | 3 (0) | 3 (0) | 3 (3) | | |
 | A word inside running text | | | | | | | 3 (2) | 3 (3) |
 | A question as a sentence | 3 (3) | 3 (3) | 3 (1) | 3 (3) | 3 (2) | 3 (3) | 2 (2) | 1 (1) |
-| A synonym | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| A synonym | 3 (2) | 3 (3) | 3 (3) | 3 (3) | 3 (3) | 3 (3) | 3 (3) | 3 (3) |
 | A typo | 3 (0) | 3 (0) | 2 (0) | 3 (0) | 3 (0) | 3 (0) | | |
-| An English query for a text in another language | | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| An English query for a text in another language | | 1 | 2 | 3 | 1 | 2 | 2 | 1 |
 | An ID | 1 (1) | | | | 1 (1) | | 1 (1) | |
 | A `title:` of the front matter | 1 (1) | | | | | | | |
 | A name from code | 2 (2) | | | | | | | |
 | A document that is not a node | 1 (1) | | | | 1 (1) | | | |
 
-Also found: a fact deep in a long document, and a German sentence in an English document. In all, 93 of 145 are found (94 on macOS: one French synonym shares a word with a text there and not on Linux, so the baseline does not count it) and 39 are first at 10,000 documents (74 and 25 after iteration 121; the stress test now lists all eight languages in the config, as step 4 of ADR-0007 asks).
+Also found: a fact deep in a long document, and a German sentence in an English document. In all, 134 of 145 are found and 66 are first at 10,000 documents (141 at 100 and 1,000; 93 and 39 after iteration 122, which had no related words).
 
-Read the sentences and typos with care. They are found because some of their words are in the text: a sentence says `idle session`, and a typo misspells one word of three. That is a partial match, not an understanding of the question or a correction of the spelling. A synonym, a word in another language and a Polish word in another form still find nothing. Words of the text are found but never first, because the test has documents that repeat the words.
+The rows for forms in Polish, synonyms and English queries are measured **with related words**: the test writes, as an agent that followed the skill would, a synonym and another form in the language of each document that holds a fact, and the English words for the documents in the other languages ([Related words](#related-words)). The generated filler has none, since an agent does not read 50,000 documents; a project gets as much as its agent has written. An English query is asked for 20 results, because the same fact is written in eight languages and five results cannot hold all of them; with 10,000 documents the other English documents about it crowd some out, which is why it is 1 to 3 there and 3 at 100 documents.
+
+Read the sentences and typos with care. They are found because some of their words are in the text: a sentence says `idle session`, and a typo misspells one word of three. That is a partial match, not an understanding of the question or a correction of the spelling. Without related words a synonym, a word in another language and a Polish word in another form still find nothing; the answer to that is the words an agent writes, not the engine. Words of the text are found but never first, because the test has documents that repeat the words.
 
 | Documents | First search | Nothing changed | After editing 1% | Query, 95th percentile | Index | Peak memory |
 |---|---|---|---|---|---|---|
-| 100 | 0.11 s | 0.014 s | 0.08 s | 0.015 s | 0.3 MB | 29 MB |
-| 1,000 | 0.21 s | 0.075 s | 0.15 s | 0.075 s | 1.5 MB | 38 MB |
-| 10,000 | 1.07 s | 0.21 s | 0.23 s | 0.16 s | 12.8 MB | 129 MB |
-| 50,000 | 3.5 s | 0.49 s | 0.69 s | 0.60 s | 62.7 MB | 501 MB |
+| 100 | 0.10 s | 0.013 s | 0.09 s | 0.015 s | 0.3 MB | 29 MB |
+| 1,000 | 0.24 s | 0.071 s | 0.15 s | 0.073 s | 1.5 MB | 37 MB |
+| 10,000 | 1.21 s | 0.19 s | 0.23 s | 0.15 s | 13.0 MB | 128 MB |
+| 50,000 | 5.5 s | 0.48 s | 0.70 s | 0.52 s | 63.5 MB | 501 MB |
 
 One run on one macOS machine, release build; the documents are short. Times from one run to the next differ by tens of percent, so compare only runs made one after the other: the run before iteration 121 had a first search of 0.66 s at 10,000 documents and 3.2 s at 50,000, and an index of 9.1 and 44.6 MB: reading every document by section costs a little time and about a fifth more space. [ADR-0007](../specs/adr/0007-search-by-section-with-words-and-vectors-from-the-operators-tools.md) accepts a step only when no cell gets worse and, at 10,000 documents, a search with nothing changed and a query at the 95th percentile are under a second.
 
