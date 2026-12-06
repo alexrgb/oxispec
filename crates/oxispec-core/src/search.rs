@@ -33,7 +33,9 @@ pub const SEARCH_DIR: &str = ".oxispec/cache/search";
 const MANIFEST: &str = "manifest.json";
 const WRITER_MEMORY: usize = 50_000_000;
 /// Bump when the fields or what is stored in them change.
-const SEARCH_VERSION: u32 = 2;
+const SEARCH_VERSION: u32 = 3;
+/// A section longer than this many characters is split at blank lines.
+const CHUNK: usize = 2000;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -62,12 +64,21 @@ pub struct SearchQuery {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Hit {
-    pub id: String,
-    #[serde(rename = "type")]
-    pub ty: String,
+    /// The ID of the node the file is. A document that is not a node has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// The type of the node. A document that is not a node has none.
+    #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
+    pub ty: Option<String>,
     pub status: Option<String>,
     pub title: Option<String>,
     pub path: PathBuf,
+    /// The headings that lead to the section, joined by ` > `. Empty before the first heading.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub section: Option<String>,
+    /// The line of the file where the section starts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line: Option<usize>,
     pub score: f32,
     /// A piece of the text around the match, with the matched words in `**`.
     pub snippet: Option<String>,
@@ -100,6 +111,10 @@ struct Fields {
     ty: Field,
     status: Field,
     title: Field,
+    /// The headings that lead to the section.
+    section: Field,
+    /// Where the section starts.
+    line: Field,
     /// Other names of the node: the `title:` of the frontmatter and the names of its requirements.
     names: Field,
     body: Field,
@@ -148,6 +163,8 @@ fn schema() -> (Schema, Fields) {
         ty: builder.add_text_field("type", STRING | STORED),
         status: builder.add_text_field("status", STRING | STORED),
         title: builder.add_text_field("title", stemmed_text()),
+        section: builder.add_text_field("section", stemmed_text()),
+        line: builder.add_u64_field("line", STORED),
         names: builder.add_text_field("names", stemmed_words()),
         body: builder.add_text_field("body", stemmed_text()),
         parts: builder.add_text_field("parts", stemmed_words()),
@@ -237,13 +254,110 @@ fn open(dir: &Path, schema: &Schema, rebuild: bool) -> Result<(Index, Option<Man
     ))
 }
 
-/// The text of a node: everything after the frontmatter.
-fn body_of(root: &Path, node: &Node) -> String {
-    let text = fs::read_to_string(root.join(&node.path)).unwrap_or_default();
+/// The text of a file after its frontmatter, and the number of its first line.
+fn read_body(root: &Path, path: &str) -> (String, usize) {
+    let text = fs::read_to_string(root.join(path)).unwrap_or_default();
     match split_frontmatter(&text) {
-        Some((_, body, _)) => body.to_string(),
-        None => text,
+        Some((_, body, before)) => (body.to_string(), before + 1),
+        None => (text, 1),
     }
+}
+
+/// A part of a document: the headings that lead to it, the line it starts at, its text.
+struct Section {
+    trail: Vec<String>,
+    line: usize,
+    text: String,
+}
+
+/// The sections of a document: one for each heading, and one for what comes before the first
+/// heading. A `#` inside a code fence is not a heading. A section longer than [`CHUNK`]
+/// characters is split at blank lines.
+fn sections(body: &str, first_line: usize) -> Vec<Section> {
+    let mut out = Vec::new();
+    let mut trail: Vec<(usize, String)> = Vec::new();
+    let mut lines: Vec<(usize, &str)> = Vec::new();
+    let mut fenced = false;
+    let mut flush = |trail: &[(usize, String)], lines: &mut Vec<(usize, &str)>| {
+        if lines.iter().all(|(_, l)| l.trim().is_empty()) {
+            lines.clear();
+            return;
+        }
+        let names: Vec<String> = trail.iter().map(|(_, t)| t.clone()).collect();
+        let mut chunk = String::new();
+        let mut chunk_line = lines[0].0;
+        let mut paragraph = String::new();
+        let mut paragraph_line = lines[0].0;
+        let mut pieces: Vec<(usize, String)> = Vec::new();
+        for (n, line) in lines.iter() {
+            if line.trim().is_empty() {
+                if !paragraph.is_empty() {
+                    pieces.push((paragraph_line, std::mem::take(&mut paragraph)));
+                }
+                continue;
+            }
+            if paragraph.is_empty() {
+                paragraph_line = *n;
+            } else {
+                paragraph.push('\n');
+            }
+            paragraph.push_str(line);
+        }
+        if !paragraph.is_empty() {
+            pieces.push((paragraph_line, paragraph));
+        }
+        for (n, piece) in pieces {
+            if !chunk.is_empty() && chunk.len() + piece.len() > CHUNK {
+                out.push(Section {
+                    trail: names.clone(),
+                    line: chunk_line,
+                    text: std::mem::take(&mut chunk),
+                });
+            }
+            if chunk.is_empty() {
+                chunk_line = n;
+            } else {
+                chunk.push_str("\n\n");
+            }
+            chunk.push_str(&piece);
+        }
+        if !chunk.is_empty() {
+            out.push(Section {
+                trail: names,
+                line: chunk_line,
+                text: chunk,
+            });
+        }
+        lines.clear();
+    };
+    for (i, line) in body.lines().enumerate() {
+        let n = first_line + i;
+        let t = line.trim_start();
+        if t.starts_with("```") || t.starts_with("~~~") {
+            fenced = !fenced;
+        }
+        let level = line.chars().take_while(|c| *c == '#').count();
+        let is_heading = !fenced
+            && (1..=6).contains(&level)
+            && line[level..].chars().next().is_none_or(char::is_whitespace);
+        if is_heading {
+            flush(&trail, &mut lines);
+            while trail.last().is_some_and(|(l, _)| *l >= level) {
+                trail.pop();
+            }
+            trail.push((
+                level,
+                line[level..]
+                    .trim()
+                    .trim_end_matches('#')
+                    .trim()
+                    .to_string(),
+            ));
+        }
+        lines.push((n, line));
+    }
+    flush(&trail, &mut lines);
+    out
 }
 
 /// The parts of the names in a text that are written as one word: `refund` and `payment` for
@@ -279,49 +393,119 @@ fn name_parts(text: &str) -> String {
     out
 }
 
-fn add(writer: &IndexWriter, fields: &Fields, root: &Path, node: &Node) -> Result<(), Error> {
-    let path = key(node);
-    writer.delete_term(Term::from_field_text(fields.path, &path));
-    let body_text = body_of(root, node);
-    let mut document = doc!(
-        fields.path => path,
-        fields.id => node.id.clone(),
-        fields.ids => format!(
-            "{} {} {}",
-            node.id,
-            node.aliases.join(" "),
-            node.path.display()
-        ),
-        fields.ty => node.ty.clone(),
-        fields.body => body_text.clone(),
-    );
-    if let Some(status) = &node.status {
-        document.add_text(fields.status, status);
+/// Indexes one file, a section at a time. `node` is the node the file is, if it is one.
+fn add(
+    writer: &IndexWriter,
+    fields: &Fields,
+    root: &Path,
+    path: &str,
+    node: Option<&Node>,
+) -> Result<(), Error> {
+    writer.delete_term(Term::from_field_text(fields.path, path));
+    let (body, first_line) = read_body(root, path);
+    let parts_of_file = sections(&body, first_line);
+    // What is shown as the title: the heading, else the `title:`, else the first requirement;
+    // for a document that is not a node, its first heading, else its file name.
+    let shown = match node {
+        Some(n) => n
+            .title
+            .clone()
+            .or_else(|| n.front_title.clone())
+            .or_else(|| n.requirements.first().map(|r| r.name.clone())),
+        None => parts_of_file
+            .iter()
+            .find_map(|s| s.trail.first().filter(|t| !t.is_empty()).cloned())
+            .or_else(|| {
+                Path::new(path)
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().to_string())
+            }),
+    };
+    let mut names: Vec<&str> = Vec::new();
+    if let Some(n) = node {
+        names.extend(n.requirements.iter().map(|r| r.name.as_str()));
+        names.extend(n.front_title.as_deref());
     }
-    // What is shown as the title: the heading, else the `title:`, else the first requirement.
-    let shown = node
-        .title
-        .clone()
-        .or_else(|| node.front_title.clone())
-        .or_else(|| node.requirements.first().map(|r| r.name.clone()));
-    if let Some(title) = &shown {
-        document.add_text(fields.title, title);
+    let names = names.join(" ");
+    let ids = match node {
+        Some(n) => format!("{} {} {}", n.id, n.aliases.join(" "), n.path.display()),
+        None => path.to_string(),
+    };
+    let sections = if parts_of_file.is_empty() {
+        vec![Section {
+            trail: Vec::new(),
+            line: first_line,
+            text: String::new(),
+        }]
+    } else {
+        parts_of_file
+    };
+    for section in sections {
+        let heading = section.trail.join(" > ");
+        let mut document = doc!(
+            fields.path => path,
+            fields.ids => ids.clone(),
+            fields.body => section.text.clone(),
+            fields.line => section.line as u64,
+        );
+        if let Some(n) = node {
+            document.add_text(fields.id, &n.id);
+            document.add_text(fields.ty, &n.ty);
+            if let Some(status) = &n.status {
+                document.add_text(fields.status, status);
+            }
+        }
+        if let Some(title) = &shown {
+            document.add_text(fields.title, title);
+        }
+        if !heading.is_empty() {
+            document.add_text(fields.section, &heading);
+        }
+        if !names.is_empty() {
+            document.add_text(fields.names, &names);
+        }
+        let parts = name_parts(&format!(
+            "{} {heading} {}",
+            shown.as_deref().unwrap_or(""),
+            section.text
+        ));
+        if !parts.is_empty() {
+            document.add_text(fields.parts, parts);
+        }
+        writer.add_document(document)?;
     }
-    let mut names: Vec<&str> = node.requirements.iter().map(|r| r.name.as_str()).collect();
-    names.extend(node.front_title.as_deref());
-    if !names.is_empty() {
-        document.add_text(fields.names, names.join(" "));
-    }
-    let parts = name_parts(&format!("{} {}", shown.as_deref().unwrap_or(""), body_text));
-    if !parts.is_empty() {
-        document.add_text(fields.parts, parts);
-    }
-    writer.add_document(document)?;
     Ok(())
 }
 
-/// Brings the index in line with the graph, reading only the files whose
-/// node changed. Returns what was done and the new manifest entries.
+/// The markdown documents below `docs_dir` that are not nodes and that `ignore:` does not leave out.
+fn documents(root: &Path, graph: &Graph) -> Vec<(PathBuf, String)> {
+    let docs = crate::config::load(root)
+        .map(|c| c.docs_dir)
+        .unwrap_or_else(|_| crate::config::LEGACY_DOCS_DIR.to_string());
+    let prefix = format!("{}/", docs.trim_end_matches('/'));
+    let nodes: std::collections::HashSet<String> = graph.nodes.iter().map(key).collect();
+    crate::index::walk(root)
+        .into_iter()
+        .filter(|(_, k)| k.starts_with(&prefix) && !nodes.contains(k))
+        .collect()
+}
+
+/// Changes when the size or the time of a file changes. Reading every document to hash it
+/// would make a search with nothing changed slow.
+fn file_signature(path: &Path) -> String {
+    let Ok(meta) = fs::metadata(path) else {
+        return String::new();
+    };
+    let nanos = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_nanos());
+    format!("file:{}:{nanos}", meta.len())
+}
+
+/// Brings the index in line with the graph and the documents beside it, reading only the files
+/// that changed. Returns what was done and the new manifest entries.
 fn sync(
     root: &Path,
     graph: &Graph,
@@ -332,9 +516,16 @@ fn sync(
     let known = previous.map(|m| m.files).unwrap_or_default();
     let mut files = BTreeMap::new();
     let mut stats = SyncStats::default();
-    let mut to_index: Vec<&Node> = Vec::new();
-    for node in &graph.nodes {
-        let (path, sig) = (key(node), signature(node));
+    let mut to_index: Vec<(String, Option<&Node>)> = Vec::new();
+    let mut found: Vec<(String, String, Option<&Node>)> = graph
+        .nodes
+        .iter()
+        .map(|n| (key(n), signature(n), Some(n)))
+        .collect();
+    for (full, path) in documents(root, graph) {
+        found.push((path, file_signature(&full), None));
+    }
+    for (path, sig, node) in found {
         if files.contains_key(&path) {
             continue;
         }
@@ -342,11 +533,11 @@ fn sync(
             Some(old) if *old == sig => stats.unchanged += 1,
             Some(_) => {
                 stats.updated += 1;
-                to_index.push(node);
+                to_index.push((path.clone(), node));
             }
             None => {
                 stats.added += 1;
-                to_index.push(node);
+                to_index.push((path.clone(), node));
             }
         }
         files.insert(path, sig);
@@ -359,8 +550,8 @@ fn sync(
         for path in gone {
             writer.delete_term(Term::from_field_text(fields.path, path));
         }
-        for node in to_index {
-            add(&writer, fields, root, node)?;
+        for (path, node) in to_index {
+            add(&writer, fields, root, &path, node)?;
         }
         writer.commit()?;
         writer.wait_merging_threads()?;
@@ -386,6 +577,7 @@ fn live_lock() -> std::sync::MutexGuard<'static, Option<Live>> {
 
 // spec: REQ-SEARCH-0001
 // spec: REQ-SEARCH-0002
+// spec: REQ-SEARCH-0005
 /// Searches the nodes of `graph`. With `persist` the index is kept under
 /// `.oxispec/cache/search` and updated in place, otherwise it is built in
 /// memory for this one search. `rebuild` throws a stored index away first.
@@ -531,26 +723,48 @@ fn find(
         ));
     }
     let combined = BooleanQuery::new(clauses);
-    let found = searcher.search(&combined, &TopDocs::with_limit(limit).order_by_score())?;
     let snippets = SnippetGenerator::create(&searcher, &combined, fields.body)?;
 
-    let mut hits = Vec::with_capacity(found.len());
-    for (score, address) in found {
-        let document: TantivyDocument = searcher.doc(address)?;
-        let snippet = snippets.snippet_from_doc(&document);
-        let snippet = (!snippet.fragment().is_empty()).then(|| highlight(&snippet));
-        hits.push(Hit {
-            id: text(&document, fields.id).unwrap_or_default(),
-            ty: text(&document, fields.ty).unwrap_or_default(),
-            status: text(&document, fields.status),
-            title: text(&document, fields.title),
-            path: PathBuf::from(text(&document, fields.path).unwrap_or_default()),
-            score,
-            snippet,
-            partial: false,
-        });
+    // A file has a section for each heading and a result is the best section of a file, so the
+    // sections are read in order of score until `limit` different files are found.
+    let mut window = (limit * 8).max(40);
+    loop {
+        let found = searcher.search(&combined, &TopDocs::with_limit(window).order_by_score())?;
+        let exhausted = found.len() < window;
+        let mut seen = std::collections::HashSet::new();
+        let mut hits = Vec::with_capacity(limit);
+        for (score, address) in found {
+            let document: TantivyDocument = searcher.doc(address)?;
+            let path = text(&document, fields.path).unwrap_or_default();
+            if !seen.insert(path.clone()) {
+                continue;
+            }
+            let snippet = snippets.snippet_from_doc(&document);
+            let snippet = (!snippet.fragment().is_empty()).then(|| highlight(&snippet));
+            hits.push(Hit {
+                id: text(&document, fields.id),
+                ty: text(&document, fields.ty),
+                status: text(&document, fields.status),
+                title: text(&document, fields.title),
+                path: PathBuf::from(path),
+                section: text(&document, fields.section),
+                line: document
+                    .get_first(fields.line)
+                    .and_then(|v| v.as_u64())
+                    .map(|n| n as usize),
+                score,
+                snippet,
+                partial: false,
+            });
+            if hits.len() >= limit {
+                break;
+            }
+        }
+        if hits.len() >= limit || exhausted || window >= 50_000 {
+            return Ok(hits);
+        }
+        window *= 4;
     }
-    Ok(hits)
 }
 
 /// The fragment on one line, with the matched words in `**`.
@@ -595,7 +809,7 @@ mod tests {
     }
 
     fn ids(hits: &[Hit]) -> Vec<&str> {
-        hits.iter().map(|h| h.id.as_str()).collect()
+        hits.iter().map(|h| h.id.as_deref().unwrap_or("")).collect()
     }
 
     fn project() -> tempfile::TempDir {
@@ -699,7 +913,7 @@ mod tests {
         assert!(hits.iter().all(|h| h.partial));
         // One node has both words: it comes first and is not partial.
         let hits = ask("system postgres sessions", 10);
-        assert_eq!(hits[0].id, "ADR-0001");
+        assert_eq!(hits[0].id.as_deref(), Some("ADR-0001"));
         assert!(!hits[0].partial);
         assert!(hits[1..].iter().all(|h| h.partial));
         // The limit counts both kinds, and a word that is nowhere finds nothing.
@@ -791,7 +1005,8 @@ mod tests {
         let graph = Graph::load(root);
         let found = |text: &str| {
             let hits = search(root, &graph, false, false, &query(text)).unwrap().0;
-            hits.iter().any(|h| h.id == "ADR-0010" && !h.partial)
+            hits.iter()
+                .any(|h| h.id.as_deref() == Some("ADR-0010") && !h.partial)
         };
         for text in [
             "refundPayment",
@@ -802,6 +1017,129 @@ mod tests {
         ] {
             assert!(found(text), "{text}");
         }
+    }
+
+    // verifies: REQ-SEARCH-0005.S1
+    #[test]
+    fn a_document_is_cut_into_sections_at_its_headings() {
+        let text = "Before any heading.\n\n# Title\nIntro.\n\n## Part one\nOne.\n\n```\n# not a heading\n```\n\n### Deep\nDeeper.\n\n## Part two\nTwo.\n";
+        let all = sections(text, 5);
+        let seen: Vec<(String, usize)> =
+            all.iter().map(|s| (s.trail.join(" > "), s.line)).collect();
+        assert_eq!(
+            seen,
+            [
+                ("".to_string(), 5),
+                ("Title".to_string(), 7),
+                ("Title > Part one".to_string(), 10),
+                ("Title > Part one > Deep".to_string(), 17),
+                ("Title > Part two".to_string(), 20),
+            ]
+        );
+        assert!(all[2].text.contains("# not a heading"), "a fence is text");
+        // A long section is cut at blank lines, and each part knows its line.
+        let long = format!("# T\n{}", "word word word.\n\n".repeat(400));
+        let parts = sections(&long, 1);
+        assert!(parts.len() > 2, "{}", parts.len());
+        assert!(parts.iter().all(|p| p.text.len() <= CHUNK + 20));
+        assert!(parts[1].line > parts[0].line);
+    }
+
+    // verifies: REQ-SEARCH-0005.S2
+    #[test]
+    fn a_document_that_is_not_a_node_is_found_with_its_section_and_line() {
+        let dir = project();
+        let root = dir.path();
+        write(
+            root,
+            "specs/notes/plain.md",
+            "# Harbour notes\n\nGeneral words.\n\n## Cranes\n\nThe harbour crane is inspected every March.\n",
+        );
+        write(
+            root,
+            "README.md",
+            "# Readme\n\nThe harbour crane is outside the documents.\n",
+        );
+        let graph = Graph::load(root);
+        let (hits, _) = search(root, &graph, false, false, &query("crane inspected")).unwrap();
+        assert_eq!(hits.len(), 1, "{hits:?}");
+        let hit = &hits[0];
+        assert_eq!(hit.id, None);
+        assert_eq!(hit.ty, None);
+        assert_eq!(hit.path, PathBuf::from("specs/notes/plain.md"));
+        assert_eq!(hit.section.as_deref(), Some("Harbour notes > Cranes"));
+        assert_eq!(hit.line, Some(5));
+        assert_eq!(hit.title.as_deref(), Some("Harbour notes"));
+        assert!(hit.snippet.as_deref().unwrap().contains("**crane**"));
+        // A type or a status asks for nodes, which a plain document is not.
+        let typed = SearchQuery {
+            types: vec!["adr".into()],
+            ..query("crane")
+        };
+        assert!(
+            search(root, &graph, false, false, &typed)
+                .unwrap()
+                .0
+                .is_empty()
+        );
+    }
+
+    // verifies: REQ-SEARCH-0005.S3
+    #[test]
+    fn the_section_of_a_node_is_named_and_a_file_is_one_result() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        write(
+            root,
+            "specs/a.md",
+            "---\nid: ADR-0020\ntype: adr\n---\n# ADR-0020: Cache\n\n## Context\nThe cache holds sessions.\n\n## Decision\nSessions go into the cache, and the cache expires sessions.\n",
+        );
+        let graph = Graph::load(root);
+        let (hits, _) = search(root, &graph, false, false, &query("sessions cache")).unwrap();
+        assert_eq!(hits.len(), 1, "two sections match, one result per file");
+        assert_eq!(hits[0].id.as_deref(), Some("ADR-0020"));
+        assert_eq!(
+            hits[0].section.as_deref(),
+            Some("ADR-0020: Cache > Decision")
+        );
+        assert_eq!(hits[0].line, Some(10), "counted from the top of the file");
+    }
+
+    // verifies: REQ-SEARCH-0005.S4
+    #[test]
+    fn documents_are_left_out_by_ignore_and_followed_when_they_change() {
+        let dir = project();
+        let root = dir.path();
+        write(
+            root,
+            ".oxispec/config.yaml",
+            "format: 1\nmodules: [core, specs]\ndocs_dir: specs\nignore: ['specs/drafts/**']\n",
+        );
+        write(root, "specs/notes/a.md", "# A\n\nLighthouse keeper.\n");
+        write(root, "specs/drafts/b.md", "# B\n\nLighthouse draft.\n");
+        let ask = |text: &str| {
+            let graph = Graph::load(root);
+            search(root, &graph, true, false, &query(text)).unwrap()
+        };
+        let (hits, stats) = ask("lighthouse");
+        assert_eq!(ids(&hits).len(), 1, "{hits:?}");
+        assert_eq!(hits[0].path, PathBuf::from("specs/notes/a.md"));
+        assert_eq!(stats.added, 4, "three nodes and one document");
+        let (_, stats) = ask("lighthouse");
+        assert_eq!(stats.unchanged, 4);
+        write(
+            root,
+            "specs/notes/a.md",
+            "# A\n\nThe beacon keeper, a longer line.\n",
+        );
+        let (hits, stats) = ask("beacon");
+        assert_eq!(stats.updated, 1);
+        assert_eq!(hits.len(), 1);
+        assert!(ask("lighthouse").0.is_empty(), "the old text is gone");
+        fs::remove_file(root.join("specs/notes/a.md")).unwrap();
+        let (hits, stats) = ask("beacon");
+        assert_eq!(stats.removed, 1);
+        assert!(hits.is_empty());
     }
 
     // verifies: REQ-SEARCH-0001.S3
