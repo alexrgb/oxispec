@@ -1984,6 +1984,27 @@ fn search_finds_nodes_and_keeps_its_index_up_to_date() {
     assert_eq!(run(p, &["search", "inactive", "--rebuild"]).code, 0);
 }
 
+// verifies: REQ-SEARCH-0001.S5
+#[test]
+fn search_marks_a_node_with_some_of_the_words_as_partial() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    project_with_two_requirements_and_an_adr(p);
+    let v = json(&run(p, &["search", "postgres", "unicorns", "--json"]));
+    let hits = v["hits"].as_array().unwrap();
+    assert!(!hits.is_empty(), "{v}");
+    assert!(hits.iter().all(|h| h["partial"] == true), "{v}");
+    // A node with every word has no `partial` key at all.
+    let v = json(&run(p, &["search", "postgres", "--json"]));
+    assert!(v["hits"][0].get("partial").is_none(), "{v}");
+    let out = run(p, &["search", "postgres", "unicorns"]);
+    assert!(out.stdout.contains("[partial]"), "{}", out.stdout);
+    let out = run(p, &["search", "postgres"]);
+    assert!(!out.stdout.contains("[partial]"), "{}", out.stdout);
+    let out = run(p, &["search", "unicorns", "dragons"]);
+    assert!(out.stdout.contains("no matches"), "{}", out.stdout);
+}
+
 // verifies: REQ-INDEX-0001.S3
 #[test]
 fn search_without_a_cache_leaves_nothing_behind() {
