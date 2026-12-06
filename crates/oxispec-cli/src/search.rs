@@ -83,11 +83,12 @@ pub fn search_command(root: &Path, options: &SearchOptions) -> Result<()> {
             hit.id.clone()
         };
         outln!(
-            "{}  {}  {}  {}",
+            "{}  {}  {}  {}{}",
             name,
             hit.ty,
             hit.status.as_deref().unwrap_or("-"),
-            hit.title.as_deref().unwrap_or("")
+            hit.title.as_deref().unwrap_or(""),
+            if hit.partial { "  [partial]" } else { "" }
         );
         outln!("  {}", hit.path.display());
         if let Some(snippet) = &hit.snippet {

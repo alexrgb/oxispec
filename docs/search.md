@@ -9,8 +9,10 @@ oxispec search REQ-AUTH-0001          # IDs and file paths are searchable too
 oxispec search postgres --json -n 5
 ```
 
-- **All words have to match.** A quoted phrase matches in order. A stray quote or colon does not make a query fail: what parses is searched.
+- **Nodes with every word come first.** When there are fewer than `--limit`, nodes with some of the words follow, marked `[partial]` in the text output and `"partial": true` in JSON, ranked by how well they match. A quoted phrase matches in order. A stray quote or colon does not make a query fail: what parses is searched.
 - **Ranking** is BM25. An ID match counts most, then a title match, then the text.
+- **Titles.** The heading, the `title:` of the front matter and the names of requirements are searched as titles. A node with no heading is shown under its `title:`, or the name of its first requirement.
+- **Names from code.** `refundPayment` is found whole and by its parts (`refund payment`, `refund`); `HTTPServer` by `http server`. `snake_case` is split at the underscores.
 - **English stemming.** `sessions` finds `session`. Other languages match on whole words only.
 - **Filters.** `--type` and `--status` take exact values. Results show the ID, type, status, title, file and a snippet with the matched words in `**`.
 - **Scope.** The working tree, as `check` sees it. Searching an old revision (`--at`) is not built yet.
@@ -34,29 +36,33 @@ The first line is dominated by parsing the files, which `check` pays too. Search
 
 ## Languages and kinds of query
 
-`oxispec-stress search` ([stress.md](stress.md#search-facts-in-several-languages-among-many-documents)) puts three facts in each of eight languages among generated documents and asks 145 queries. This is what search finds today, in the first five results (in first place in brackets). The cells are the same at 100, 1,000, 10,000 and 50,000 documents: 35 of 145 found, 6 in first place.
+`oxispec-stress search` ([stress.md](stress.md#search-facts-in-several-languages-among-many-documents)) puts three facts in each of eight languages among generated documents and asks 145 queries. The table says how many of three queries (one for an ID, a title or a name) were found in the first five results, and in brackets how many in first place. The cells are the same at 100, 1,000 and 10,000 documents. At 50,000 three are lower, because more look-alike documents push the partial matches out of the first five: other forms in Russian 0, typos in German 1 and in French 1.
 
 | Kind of query | en | de | fr | es | ru | pl | ja | zh |
 |---|---|---|---|---|---|---|---|---|
 | Words of the text | 3 (0) | 3 (0) | 3 (0) | 3 (0) | 3 (0) | 3 (0) | 0 | 0 |
-| Other forms of the words | 3 (0) | 0 | 3 (0) | 2 (0) | 0 | 0 | | |
+| Other forms of the words | 3 (0) | 0 | 3 (0) | 3 (0) | 1 (0) | 0 | | |
 | A word inside running text | | | | | | | 0 | 0 |
-| A question as a sentence | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| A synonym | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| A typo | 1 | 0 | 1 | 0 | 1 | 0 | | |
+| A question as a sentence | 3 (3) | 3 (3) | 3 (1) | 3 (3) | 3 (2) | 3 (3) | 0 | 0 |
+| A synonym | 0 | 0 | 1 (0) | 0 | 0 | 0 | 0 | 0 |
+| A typo | 3 (0) | 3 (0) | 2 (0) | 3 (0) | 3 (0) | 3 (0) | | |
 | An English query for a text in another language | | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | An ID | 1 (1) | | | | 1 (1) | | 1 (1) | |
+| A `title:` of the front matter | 1 (1) | | | | | | | |
+| A name from code | 2 (2) | | | | | | | |
 
-Out of three queries each, except an ID, which is one. Also found: a name from code split by underscores (`get_user_name`) but not by capitals (`refundPayment`), a fact deep in a long document, and a German sentence in an English document. Not found: the `title:` of front matter, and a document that is not a node. Words of the text are found but never first, because the test has documents that repeat the words.
+Also found: a fact deep in a long document, and a German sentence in an English document. Not found: a document that is not a node. In all, 72 of 145 are found (68 at 50,000 documents) and 23 are first, where before iteration 119 it was 35 and 6.
+
+Read the sentences and typos with care. They are found because some of their words are in the text: a sentence says `idle session`, and a typo misspells one word of three. That is a partial match, not an understanding of the question or a correction of the spelling. A synonym, a word in another language and a word inside Japanese or Chinese text still find nothing. Words of the text are found but never first, because the test has documents that repeat the words.
 
 | Documents | First search | Nothing changed | After editing 1% | Query, 95th percentile | Index | Peak memory |
 |---|---|---|---|---|---|---|
-| 100 | 0.16 s | 0.013 s | 0.095 s | 0.018 s | 0.2 MB | 27 MB |
-| 1,000 | 0.20 s | 0.061 s | 0.15 s | 0.10 s | 1.0 MB | 36 MB |
-| 10,000 | 0.65 s | 0.25 s | 0.23 s | 0.26 s | 9.0 MB | 121 MB |
-| 50,000 | 3.4 s | 0.49 s | 0.70 s | 0.61 s | 44.5 MB | 483 MB |
+| 100 | 0.12 s | 0.011 s | 0.094 s | 0.011 s | 0.2 MB | 27 MB |
+| 1,000 | 0.16 s | 0.048 s | 0.12 s | 0.048 s | 1.0 MB | 36 MB |
+| 10,000 | 0.66 s | 0.21 s | 0.23 s | 0.11 s | 9.1 MB | 122 MB |
+| 50,000 | 3.2 s | 0.40 s | 0.51 s | 0.41 s | 44.6 MB | 489 MB |
 
-One run on one macOS machine, release build; the documents are short. A run of an earlier version of this test, with longer documents and while the machine was busy, took several times as long at 10,000 documents (first search 4.6 s), so read these times as an order of magnitude and compare only runs made one after the other. [ADR-0007](../specs/adr/0007-search-by-section-with-words-and-vectors-from-the-operators-tools.md) accepts a step only when no cell gets worse and, at 10,000 documents, a search with nothing changed and a query at the 95th percentile are under a second.
+One run on one macOS machine, release build; the documents are short. Times from one run to the next differ by tens of percent, so compare only runs made one after the other: the run before iteration 119 had a first search of 0.65 s at 10,000 documents and 3.4 s at 50,000. [ADR-0007](../specs/adr/0007-search-by-section-with-words-and-vectors-from-the-operators-tools.md) accepts a step only when no cell gets worse and, at 10,000 documents, a search with nothing changed and a query at the 95th percentile are under a second.
 
 ## Not built yet
 

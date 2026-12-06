@@ -33,7 +33,7 @@ pub const SEARCH_DIR: &str = ".oxispec/cache/search";
 const MANIFEST: &str = "manifest.json";
 const WRITER_MEMORY: usize = 50_000_000;
 /// Bump when the fields or what is stored in them change.
-const SEARCH_VERSION: u32 = 1;
+const SEARCH_VERSION: u32 = 2;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -71,6 +71,10 @@ pub struct Hit {
     pub score: f32,
     /// A piece of the text around the match, with the matched words in `**`.
     pub snippet: Option<String>,
+    /// The node has some of the words asked for, not all of them. These come after
+    /// every node that has all of them.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub partial: bool,
 }
 
 /// How much of the index had to be redone for this search.
@@ -96,7 +100,11 @@ struct Fields {
     ty: Field,
     status: Field,
     title: Field,
+    /// Other names of the node: the `title:` of the frontmatter and the names of its requirements.
+    names: Field,
     body: Field,
+    /// The parts of names from code in the text: `refund` and `payment` of `refundPayment`.
+    parts: Field,
 }
 
 /// English text: lowercase words reduced to their stems, so `sessions`
@@ -122,6 +130,15 @@ fn stemmed_text() -> TextOptions {
         .set_stored()
 }
 
+/// Searched, not stored: the text is only there to be matched.
+fn stemmed_words() -> TextOptions {
+    TextOptions::default().set_indexing_options(
+        TextFieldIndexing::default()
+            .set_tokenizer(STEMMED)
+            .set_index_option(IndexRecordOption::WithFreqsAndPositions),
+    )
+}
+
 fn schema() -> (Schema, Fields) {
     let mut builder = Schema::builder();
     let fields = Fields {
@@ -131,7 +148,9 @@ fn schema() -> (Schema, Fields) {
         ty: builder.add_text_field("type", STRING | STORED),
         status: builder.add_text_field("status", STRING | STORED),
         title: builder.add_text_field("title", stemmed_text()),
+        names: builder.add_text_field("names", stemmed_words()),
         body: builder.add_text_field("body", stemmed_text()),
+        parts: builder.add_text_field("parts", stemmed_words()),
     };
     (builder.build(), fields)
 }
@@ -161,13 +180,18 @@ impl Manifest {
 
 /// Changes when anything the index holds about the node changes.
 fn signature(node: &Node) -> String {
+    let titles = format!(
+        "{}\0{}",
+        node.title.as_deref().unwrap_or(""),
+        node.front_title.as_deref().unwrap_or("")
+    );
     let text = format!(
         "{}\0{}\0{}\0{}\0{}\0{}\0{}",
         node.id,
         node.aliases.join(" "),
         node.ty,
         node.status.as_deref().unwrap_or(""),
-        node.title.as_deref().unwrap_or(""),
+        titles,
         node.owner.as_deref().unwrap_or(""),
         node.body_hash
     );
@@ -222,9 +246,43 @@ fn body_of(root: &Path, node: &Node) -> String {
     }
 }
 
+/// The parts of the names in a text that are written as one word: `refund` and `payment` for
+/// `refundPayment`, `http` and `server` for `HTTPServer`. A name with one part adds nothing, and
+/// `snake_case` needs no help, because the tokenizer already splits it.
+fn name_parts(text: &str) -> String {
+    let mut out = String::new();
+    for word in text.split(|c: char| !c.is_alphanumeric()) {
+        let chars: Vec<char> = word.chars().collect();
+        let mut parts = 1;
+        let mut start = 0;
+        let mut found = String::new();
+        for i in 1..chars.len() {
+            let (before, here) = (chars[i - 1], chars[i]);
+            let next_lower = chars.get(i + 1).is_some_and(|c| c.is_lowercase());
+            let breaks = (before.is_lowercase() && here.is_uppercase())
+                || (before.is_alphabetic() && here.is_numeric())
+                || (before.is_numeric() && here.is_alphabetic())
+                || (before.is_uppercase() && here.is_uppercase() && next_lower);
+            if breaks {
+                found.extend(chars[start..i].iter());
+                found.push(' ');
+                start = i;
+                parts += 1;
+            }
+        }
+        if parts > 1 {
+            found.extend(chars[start..].iter());
+            out.push_str(&found);
+            out.push(' ');
+        }
+    }
+    out
+}
+
 fn add(writer: &IndexWriter, fields: &Fields, root: &Path, node: &Node) -> Result<(), Error> {
     let path = key(node);
     writer.delete_term(Term::from_field_text(fields.path, &path));
+    let body_text = body_of(root, node);
     let mut document = doc!(
         fields.path => path,
         fields.id => node.id.clone(),
@@ -235,13 +293,28 @@ fn add(writer: &IndexWriter, fields: &Fields, root: &Path, node: &Node) -> Resul
             node.path.display()
         ),
         fields.ty => node.ty.clone(),
-        fields.body => body_of(root, node),
+        fields.body => body_text.clone(),
     );
     if let Some(status) = &node.status {
         document.add_text(fields.status, status);
     }
-    if let Some(title) = &node.title {
+    // What is shown as the title: the heading, else the `title:`, else the first requirement.
+    let shown = node
+        .title
+        .clone()
+        .or_else(|| node.front_title.clone())
+        .or_else(|| node.requirements.first().map(|r| r.name.clone()));
+    if let Some(title) = &shown {
         document.add_text(fields.title, title);
+    }
+    let mut names: Vec<&str> = node.requirements.iter().map(|r| r.name.as_str()).collect();
+    names.extend(node.front_title.as_deref());
+    if !names.is_empty() {
+        document.add_text(fields.names, names.join(" "));
+    }
+    let parts = name_parts(&format!("{} {}", shown.as_deref().unwrap_or(""), body_text));
+    if !parts.is_empty() {
+        document.add_text(fields.parts, parts);
     }
     writer.add_document(document)?;
     Ok(())
@@ -381,17 +454,58 @@ fn text(document: &TantivyDocument, field: Field) -> Option<String> {
         .map(str::to_string)
 }
 
+/// The nodes that have every word of the query, then, when there are fewer than the limit, the
+/// nodes that have some of them, marked as partial.
 fn run(
     index: &Index,
     reader: &IndexReader,
     fields: &Fields,
     query: &SearchQuery,
 ) -> Result<Vec<Hit>, Error> {
+    let limit = query.limit.max(1);
+    let mut hits = find(index, reader, fields, query, true, limit)?;
+    if hits.len() < limit {
+        let have: std::collections::HashSet<PathBuf> =
+            hits.iter().map(|h| h.path.clone()).collect();
+        let loose = find(index, reader, fields, query, false, limit + hits.len())?;
+        for mut hit in loose {
+            if hits.len() >= limit {
+                break;
+            }
+            if !have.contains(&hit.path) {
+                hit.partial = true;
+                hits.push(hit);
+            }
+        }
+    }
+    Ok(hits)
+}
+
+fn find(
+    index: &Index,
+    reader: &IndexReader,
+    fields: &Fields,
+    query: &SearchQuery,
+    every_word: bool,
+    limit: usize,
+) -> Result<Vec<Hit>, Error> {
     let searcher = reader.searcher();
-    let mut parser = QueryParser::for_index(index, vec![fields.ids, fields.title, fields.body]);
-    parser.set_conjunction_by_default();
+    let mut parser = QueryParser::for_index(
+        index,
+        vec![
+            fields.ids,
+            fields.title,
+            fields.names,
+            fields.body,
+            fields.parts,
+        ],
+    );
+    if every_word {
+        parser.set_conjunction_by_default();
+    }
     parser.set_field_boost(fields.ids, 4.0);
     parser.set_field_boost(fields.title, 3.0);
+    parser.set_field_boost(fields.names, 3.0);
     // A query with a stray quote or colon is still a query: search for what parses.
     let (parsed, _problems) = parser.parse_query_lenient(&query.text);
 
@@ -417,10 +531,7 @@ fn run(
         ));
     }
     let combined = BooleanQuery::new(clauses);
-    let found = searcher.search(
-        &combined,
-        &TopDocs::with_limit(query.limit.max(1)).order_by_score(),
-    )?;
+    let found = searcher.search(&combined, &TopDocs::with_limit(limit).order_by_score())?;
     let snippets = SnippetGenerator::create(&searcher, &combined, fields.body)?;
 
     let mut hits = Vec::with_capacity(found.len());
@@ -436,6 +547,7 @@ fn run(
             path: PathBuf::from(text(&document, fields.path).unwrap_or_default()),
             score,
             snippet,
+            partial: false,
         });
     }
     Ok(hits)
@@ -550,8 +662,7 @@ mod tests {
         assert_eq!(ids(&ask("postgres")), ["ADR-0001"]);
         assert_eq!(ids(&ask("REQ-A-0002")), ["REQ-A-0002"]);
         assert!(ask("nonexistentword").is_empty());
-        // Every word has to match, and a stray quote does not break the query.
-        assert!(ask("idle passwords").is_empty());
+        // A stray quote does not break the query.
         assert_eq!(ids(&ask("\"session")), ["REQ-A-0001", "ADR-0001"]);
     }
 
@@ -563,8 +674,99 @@ mod tests {
         let (hits, _) = search(dir.path(), &graph, false, false, &query("session")).unwrap();
         assert_eq!(ids(&hits), ["REQ-A-0001", "ADR-0001"]);
         assert!(hits[0].score > hits[1].score);
-        assert_eq!(hits[0].title, None, "requirements have no # heading");
+        assert_eq!(
+            hits[0].title.as_deref(),
+            Some("Session timeout"),
+            "a requirement has no # heading, so its name is shown"
+        );
         assert_eq!(hits[1].title.as_deref(), Some("Use Postgres"));
+    }
+
+    // verifies: REQ-SEARCH-0001.S5
+    #[test]
+    fn nodes_with_some_of_the_words_follow_those_with_all_marked_partial() {
+        let dir = project();
+        let graph = Graph::load(dir.path());
+        let ask = |text: &str, limit: usize| {
+            let q = SearchQuery {
+                limit,
+                ..query(text)
+            };
+            search(dir.path(), &graph, false, false, &q).unwrap().0
+        };
+        let hits = ask("idle passwords", 10);
+        assert_eq!(ids(&hits).len(), 2, "each has one of the two words");
+        assert!(hits.iter().all(|h| h.partial));
+        // One node has both words: it comes first and is not partial.
+        let hits = ask("system postgres sessions", 10);
+        assert_eq!(hits[0].id, "ADR-0001");
+        assert!(!hits[0].partial);
+        assert!(hits[1..].iter().all(|h| h.partial));
+        // The limit counts both kinds, and a word that is nowhere finds nothing.
+        assert_eq!(ask("system postgres sessions", 2).len(), 2);
+        assert!(ask("nonexistentword anotherone", 10).is_empty());
+        // One word that matches is never partial.
+        assert!(ask("postgres", 10).iter().all(|h| !h.partial));
+    }
+
+    // verifies: REQ-SEARCH-0001.S6
+    #[test]
+    fn a_title_in_the_frontmatter_and_the_name_of_a_requirement_are_searched() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        write(
+            root,
+            "specs/a.md",
+            "---\nid: ADR-0009\ntype: adr\ntitle: Lighthouse maintenance schedule\n---\n# ADR-0009: Record\n\nNothing about it is written here.\n",
+        );
+        write(
+            root,
+            "specs/b.md",
+            &requirement(
+                "REQ-B-0001",
+                "draft",
+                "Refund window",
+                "The system SHALL end it.",
+            ),
+        );
+        let graph = Graph::load(root);
+        let ask = |text: &str| search(root, &graph, false, false, &query(text)).unwrap().0;
+        let hits = ask("lighthouse maintenance");
+        assert_eq!(ids(&hits), ["ADR-0009"]);
+        assert!(!hits[0].partial);
+        assert_eq!(
+            hits[0].title.as_deref(),
+            Some("Record"),
+            "the heading is shown"
+        );
+        assert_eq!(ids(&ask("refund window")), ["REQ-B-0001"]);
+        assert!(ask("refund window")[0].score > 0.0);
+    }
+
+    // verifies: REQ-SEARCH-0001.S7
+    #[test]
+    fn a_name_from_code_is_found_whole_and_by_its_parts() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        write(
+            root,
+            "specs/a.md",
+            "---\nid: ADR-0010\ntype: adr\n---\n# Record\n\nCall `refundPayment` after `HTTPServer` starts, or `get_user_name`.\n",
+        );
+        let graph = Graph::load(root);
+        let found = |text: &str| {
+            let hits = search(root, &graph, false, false, &query(text)).unwrap().0;
+            hits.iter().any(|h| h.id == "ADR-0010" && !h.partial)
+        };
+        for text in [
+            "refundPayment",
+            "refund payment",
+            "refund",
+            "http server",
+            "get user name",
+        ] {
+            assert!(found(text), "{text}");
+        }
     }
 
     // verifies: REQ-SEARCH-0001.S3
