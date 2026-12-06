@@ -38,6 +38,8 @@ pub struct Frontmatter {
     pub aliases: Option<OneOrMany>,
     /// A title written in the frontmatter. Only search reads it.
     pub title: Option<String>,
+    /// The language the document is written in, such as `de`. Only search reads it.
+    pub language: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -158,6 +160,9 @@ pub struct Node {
     /// The `title:` of the frontmatter, when there is one. Search reads it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub front_title: Option<String>,
+    /// The `language:` of the frontmatter, when there is one. Search reads it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub front_language: Option<String>,
     /// Path relative to the project root.
     pub path: PathBuf,
     /// Link kind to target IDs, for example `decided-by` to `[ADR-0007]`.

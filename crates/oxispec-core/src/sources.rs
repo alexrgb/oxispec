@@ -361,6 +361,7 @@ fn sourced_node(
         review: None,
         title: None,
         front_title: None,
+        front_language: None,
         path: rel.to_path_buf(),
         links: BTreeMap::new(),
         aliases: Vec::new(),

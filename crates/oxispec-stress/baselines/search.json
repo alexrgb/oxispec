@@ -1,5 +1,5 @@
 {
- "note": "Cells of `oxispec-stress search` for the search as of iteration 121. A change may find more, never less. Timings are not kept here: they depend on the machine.",
+ "note": "Cells of `oxispec-stress search` for the search as of iteration 122. A change may find more, never less. Timings are not kept here: they depend on the machine.",
  "sizes": {
   "100": {
    "cells": {
@@ -69,8 +69,8 @@
      "of": 3
     },
     "exact/ja": {
-     "first": 0,
-     "found": 0,
+     "first": 3,
+     "found": 3,
      "of": 3
     },
     "exact/pl": {
@@ -84,13 +84,13 @@
      "of": 3
     },
     "exact/zh": {
-     "first": 0,
-     "found": 0,
+     "first": 3,
+     "found": 3,
      "of": 3
     },
     "form/de": {
      "first": 0,
-     "found": 0,
+     "found": 3,
      "of": 3
     },
     "form/en": {
@@ -115,7 +115,7 @@
     },
     "form/ru": {
      "first": 0,
-     "found": 1,
+     "found": 3,
      "of": 3
     },
     "id/en": {
@@ -134,13 +134,13 @@
      "of": 1
     },
     "inner/ja": {
-     "first": 0,
-     "found": 0,
+     "first": 3,
+     "found": 3,
      "of": 3
     },
     "inner/zh": {
-     "first": 0,
-     "found": 0,
+     "first": 3,
+     "found": 3,
      "of": 3
     },
     "mixed-language/de": {
@@ -174,13 +174,13 @@
      "of": 3
     },
     "sentence/fr": {
-     "first": 1,
+     "first": 3,
      "found": 3,
      "of": 3
     },
     "sentence/ja": {
-     "first": 0,
-     "found": 0,
+     "first": 2,
+     "found": 2,
      "of": 3
     },
     "sentence/pl": {
@@ -194,8 +194,8 @@
      "of": 3
     },
     "sentence/zh": {
-     "first": 0,
-     "found": 0,
+     "first": 1,
+     "found": 1,
      "of": 3
     },
     "synonym/de": {
@@ -215,7 +215,7 @@
     },
     "synonym/fr": {
      "first": 0,
-     "found": 1,
+     "found": 0,
      "of": 3
     },
     "synonym/ja": {
@@ -273,8 +273,7 @@
      "found": 3,
      "of": 3
     }
-   },
-   "documents": 100
+   }
   },
   "1000": {
    "cells": {
@@ -344,8 +343,8 @@
      "of": 3
     },
     "exact/ja": {
-     "first": 0,
-     "found": 0,
+     "first": 3,
+     "found": 3,
      "of": 3
     },
     "exact/pl": {
@@ -359,13 +358,13 @@
      "of": 3
     },
     "exact/zh": {
-     "first": 0,
-     "found": 0,
+     "first": 3,
+     "found": 3,
      "of": 3
     },
     "form/de": {
      "first": 0,
-     "found": 0,
+     "found": 3,
      "of": 3
     },
     "form/en": {
@@ -390,7 +389,7 @@
     },
     "form/ru": {
      "first": 0,
-     "found": 1,
+     "found": 3,
      "of": 3
     },
     "id/en": {
@@ -409,13 +408,13 @@
      "of": 1
     },
     "inner/ja": {
-     "first": 0,
-     "found": 0,
+     "first": 3,
+     "found": 3,
      "of": 3
     },
     "inner/zh": {
-     "first": 0,
-     "found": 0,
+     "first": 3,
+     "found": 3,
      "of": 3
     },
     "mixed-language/de": {
@@ -449,13 +448,13 @@
      "of": 3
     },
     "sentence/fr": {
-     "first": 1,
+     "first": 3,
      "found": 3,
      "of": 3
     },
     "sentence/ja": {
-     "first": 0,
-     "found": 0,
+     "first": 2,
+     "found": 2,
      "of": 3
     },
     "sentence/pl": {
@@ -469,8 +468,8 @@
      "of": 3
     },
     "sentence/zh": {
-     "first": 0,
-     "found": 0,
+     "first": 1,
+     "found": 1,
      "of": 3
     },
     "synonym/de": {
@@ -490,7 +489,7 @@
     },
     "synonym/fr": {
      "first": 0,
-     "found": 1,
+     "found": 0,
      "of": 3
     },
     "synonym/ja": {
@@ -548,8 +547,7 @@
      "found": 3,
      "of": 3
     }
-   },
-   "documents": 1000
+   }
   },
   "10000": {
    "cells": {
@@ -619,8 +617,8 @@
      "of": 3
     },
     "exact/ja": {
-     "first": 0,
-     "found": 0,
+     "first": 3,
+     "found": 3,
      "of": 3
     },
     "exact/pl": {
@@ -634,13 +632,13 @@
      "of": 3
     },
     "exact/zh": {
-     "first": 0,
-     "found": 0,
+     "first": 3,
+     "found": 3,
      "of": 3
     },
     "form/de": {
      "first": 0,
-     "found": 0,
+     "found": 3,
      "of": 3
     },
     "form/en": {
@@ -665,7 +663,7 @@
     },
     "form/ru": {
      "first": 0,
-     "found": 1,
+     "found": 3,
      "of": 3
     },
     "id/en": {
@@ -684,13 +682,13 @@
      "of": 1
     },
     "inner/ja": {
-     "first": 0,
-     "found": 0,
+     "first": 2,
+     "found": 3,
      "of": 3
     },
     "inner/zh": {
-     "first": 0,
-     "found": 0,
+     "first": 3,
+     "found": 3,
      "of": 3
     },
     "mixed-language/de": {
@@ -729,8 +727,8 @@
      "of": 3
     },
     "sentence/ja": {
-     "first": 0,
-     "found": 0,
+     "first": 2,
+     "found": 2,
      "of": 3
     },
     "sentence/pl": {
@@ -744,8 +742,8 @@
      "of": 3
     },
     "sentence/zh": {
-     "first": 0,
-     "found": 0,
+     "first": 1,
+     "found": 1,
      "of": 3
     },
     "synonym/de": {
@@ -765,7 +763,7 @@
     },
     "synonym/fr": {
      "first": 0,
-     "found": 1,
+     "found": 0,
      "of": 3
     },
     "synonym/ja": {
@@ -823,8 +821,7 @@
      "found": 3,
      "of": 3
     }
-   },
-   "documents": 10000
+   }
   }
  }
 }

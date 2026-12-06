@@ -18,9 +18,6 @@ use tantivy::schema::{
     TextOptions, Value,
 };
 use tantivy::snippet::SnippetGenerator;
-use tantivy::tokenizer::{
-    Language, LowerCaser, RemoveLongFilter, SimpleTokenizer, Stemmer, TextAnalyzer,
-};
 use tantivy::{Index, IndexReader, IndexWriter, Term, doc};
 
 use crate::finding::Finding;
@@ -28,12 +25,15 @@ use crate::graph::Graph;
 use crate::node::Node;
 use crate::parse::split_frontmatter;
 
+mod language;
+use language::{Kind, Languages};
+
 /// Where the index lives, relative to the project root.
 pub const SEARCH_DIR: &str = ".oxispec/cache/search";
 const MANIFEST: &str = "manifest.json";
 const WRITER_MEMORY: usize = 50_000_000;
 /// Bump when the fields or what is stored in them change.
-const SEARCH_VERSION: u32 = 3;
+const SEARCH_VERSION: u32 = 4;
 /// A section longer than this many characters is split at blank lines.
 const CHUNK: usize = 2000;
 
@@ -103,72 +103,82 @@ impl SyncStats {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct Fields {
     path: Field,
     id: Field,
     ids: Field,
     ty: Field,
     status: Field,
+    /// The title that is shown. Stored, not searched: `head_*` hold the words of titles.
     title: Field,
-    /// The headings that lead to the section.
+    /// The headings that lead to the section. Stored, not searched.
     section: Field,
     /// Where the section starts.
     line: Field,
-    /// Other names of the node: the `title:` of the frontmatter and the names of its requirements.
-    names: Field,
-    body: Field,
+    /// The language the file is in.
+    lang: Field,
+    /// The title and the other names of the node, as written, in every language.
+    head_raw: Field,
+    /// The text of the section, as written. It is what is stored and shown.
+    body_raw: Field,
+    /// The same, split into pairs of characters, for a script written without spaces.
+    head_pairs: Field,
+    body_pairs: Field,
     /// The parts of names from code in the text: `refund` and `payment` of `refundPayment`.
     parts: Field,
+    /// The same text reduced to stems, for each language of the documents that has a stemmer.
+    stems: Vec<StemFields>,
 }
 
-/// English text: lowercase words reduced to their stems, so `sessions`
-/// finds `session`. Other languages still match on whole words.
-const STEMMED: &str = "en_stem";
-
-fn register_tokenizers(index: &Index) {
-    let analyzer = TextAnalyzer::builder(SimpleTokenizer::default())
-        .filter(RemoveLongFilter::limit(40))
-        .filter(LowerCaser)
-        .filter(Stemmer::new(Language::English))
-        .build();
-    index.tokenizers().register(STEMMED, analyzer);
+#[derive(Clone)]
+struct StemFields {
+    code: String,
+    head: Field,
+    body: Field,
 }
 
-fn stemmed_text() -> TextOptions {
-    TextOptions::default()
-        .set_indexing_options(
-            TextFieldIndexing::default()
-                .set_tokenizer(STEMMED)
-                .set_index_option(IndexRecordOption::WithFreqsAndPositions),
-        )
-        .set_stored()
-}
-
-/// Searched, not stored: the text is only there to be matched.
-fn stemmed_words() -> TextOptions {
+/// Searched with an analyzer, not stored.
+fn analyzed(tokenizer: &str) -> TextOptions {
     TextOptions::default().set_indexing_options(
         TextFieldIndexing::default()
-            .set_tokenizer(STEMMED)
+            .set_tokenizer(tokenizer)
             .set_index_option(IndexRecordOption::WithFreqsAndPositions),
     )
 }
 
-fn schema() -> (Schema, Fields) {
+fn schema(languages: &Languages) -> (Schema, Fields) {
     let mut builder = Schema::builder();
-    let fields = Fields {
+    let shown = || TextOptions::default().set_stored();
+    let mut fields = Fields {
         path: builder.add_text_field("path", STRING | STORED),
         id: builder.add_text_field("id", STRING | STORED),
         ids: builder.add_text_field("ids", TEXT),
         ty: builder.add_text_field("type", STRING | STORED),
         status: builder.add_text_field("status", STRING | STORED),
-        title: builder.add_text_field("title", stemmed_text()),
-        section: builder.add_text_field("section", stemmed_text()),
+        title: builder.add_text_field("title", shown()),
+        section: builder.add_text_field("section", shown()),
         line: builder.add_u64_field("line", STORED),
-        names: builder.add_text_field("names", stemmed_words()),
-        body: builder.add_text_field("body", stemmed_text()),
-        parts: builder.add_text_field("parts", stemmed_words()),
+        lang: builder.add_text_field("lang", STRING | STORED),
+        head_raw: builder.add_text_field("head_raw", analyzed(language::RAW)),
+        body_raw: builder.add_text_field("body_raw", analyzed(language::RAW).set_stored()),
+        head_pairs: builder.add_text_field("head_pairs", analyzed(language::PAIRS)),
+        body_pairs: builder.add_text_field("body_pairs", analyzed(language::PAIRS)),
+        parts: builder.add_text_field("parts", analyzed(language::RAW)),
+        stems: Vec::new(),
     };
+    for code in &languages.codes {
+        if matches!(language::kind(code), Kind::Stemmed(_))
+            && !fields.stems.iter().any(|s| s.code == *code)
+        {
+            let name = language::stem_name(code);
+            fields.stems.push(StemFields {
+                code: code.clone(),
+                head: builder.add_text_field(&format!("head_{code}"), analyzed(&name)),
+                body: builder.add_text_field(&format!("body_{code}"), analyzed(&name)),
+            });
+        }
+    }
     (builder.build(), fields)
 }
 
@@ -177,30 +187,37 @@ fn schema() -> (Schema, Fields) {
 struct Manifest {
     version: u32,
     engine: String,
+    /// The languages of the documents the index was made for.
+    #[serde(default)]
+    languages: String,
     /// Path to a signature of the node that was indexed.
     files: BTreeMap<String, String>,
 }
 
 impl Manifest {
-    fn current(files: BTreeMap<String, String>) -> Manifest {
+    fn current(files: BTreeMap<String, String>, languages: &str) -> Manifest {
         Manifest {
             version: SEARCH_VERSION,
             engine: tantivy::version_string().to_string(),
+            languages: languages.to_string(),
             files,
         }
     }
 
-    fn is_current(&self) -> bool {
-        self.version == SEARCH_VERSION && self.engine == tantivy::version_string()
+    fn is_current(&self, languages: &str) -> bool {
+        self.version == SEARCH_VERSION
+            && self.engine == tantivy::version_string()
+            && self.languages == languages
     }
 }
 
 /// Changes when anything the index holds about the node changes.
 fn signature(node: &Node) -> String {
     let titles = format!(
-        "{}\0{}",
+        "{}\0{}\0{}",
         node.title.as_deref().unwrap_or(""),
-        node.front_title.as_deref().unwrap_or("")
+        node.front_title.as_deref().unwrap_or(""),
+        node.front_language.as_deref().unwrap_or("")
     );
     let text = format!(
         "{}\0{}\0{}\0{}\0{}\0{}\0{}",
@@ -219,11 +236,11 @@ fn key(node: &Node) -> String {
     node.path.to_string_lossy().replace('\\', "/")
 }
 
-fn read_manifest(dir: &Path) -> Option<Manifest> {
+fn read_manifest(dir: &Path, languages: &str) -> Option<Manifest> {
     let text = fs::read_to_string(dir.join(MANIFEST)).ok()?;
     serde_json::from_str::<Manifest>(&text)
         .ok()
-        .filter(Manifest::is_current)
+        .filter(|m| m.is_current(languages))
 }
 
 fn write_manifest(dir: &Path, manifest: &Manifest) -> Result<(), Error> {
@@ -236,30 +253,42 @@ fn write_manifest(dir: &Path, manifest: &Manifest) -> Result<(), Error> {
 
 /// Opens the stored index, or makes an empty one. `None` for the manifest
 /// means the index is new or was thrown away.
-fn open(dir: &Path, schema: &Schema, rebuild: bool) -> Result<(Index, Option<Manifest>), Error> {
+fn open(
+    dir: &Path,
+    schema: &Schema,
+    languages: &Languages,
+    rebuild: bool,
+) -> Result<(Index, Option<Manifest>), Error> {
     if rebuild {
         let _ = fs::remove_dir_all(dir);
     }
-    if let Some(manifest) = read_manifest(dir)
+    if let Some(manifest) = read_manifest(dir, &languages.signature)
         && let Ok(index) = Index::open_in_dir(dir.join("index"))
     {
-        register_tokenizers(&index);
+        language::register(&index, &languages.codes);
         return Ok((index, Some(manifest)));
     }
     let _ = fs::remove_dir_all(dir);
     fs::create_dir_all(dir.join("index"))?;
-    Ok((
-        Index::create_in_dir(dir.join("index"), schema.clone())?,
-        None,
-    ))
+    let index = Index::create_in_dir(dir.join("index"), schema.clone())?;
+    language::register(&index, &languages.codes);
+    Ok((index, None))
 }
 
-/// The text of a file after its frontmatter, and the number of its first line.
-fn read_body(root: &Path, path: &str) -> (String, usize) {
+/// The text of a file after its frontmatter, the number of its first line, and the `language:`
+/// its frontmatter gives.
+fn read_body(root: &Path, path: &str) -> (String, usize, Option<String>) {
     let text = fs::read_to_string(root.join(path)).unwrap_or_default();
     match split_frontmatter(&text) {
-        Some((_, body, before)) => (body.to_string(), before + 1),
-        None => (text, 1),
+        Some((yaml, body, before)) => {
+            let language = yaml.lines().find_map(|l| {
+                let value = l.strip_prefix("language:")?;
+                let value = value.trim().trim_matches(|c| c == '"' || c == '\'');
+                (!value.is_empty()).then(|| value.to_string())
+            });
+            (body.to_string(), before + 1, language)
+        }
+        None => (text, 1, None),
     }
 }
 
@@ -397,12 +426,19 @@ fn name_parts(text: &str) -> String {
 fn add(
     writer: &IndexWriter,
     fields: &Fields,
+    languages: &Languages,
     root: &Path,
     path: &str,
     node: Option<&Node>,
 ) -> Result<(), Error> {
     writer.delete_term(Term::from_field_text(fields.path, path));
-    let (body, first_line) = read_body(root, path);
+    let (body, first_line, written) = read_body(root, path);
+    let language = languages.of_file(
+        path,
+        node.and_then(|n| n.front_language.as_deref())
+            .or(written.as_deref()),
+    );
+    let stems = fields.stems.iter().find(|s| s.code == language);
     let parts_of_file = sections(&body, first_line);
     // What is shown as the title: the heading, else the `title:`, else the first requirement;
     // for a document that is not a node, its first heading, else its file name.
@@ -445,8 +481,9 @@ fn add(
         let mut document = doc!(
             fields.path => path,
             fields.ids => ids.clone(),
-            fields.body => section.text.clone(),
+            fields.body_raw => section.text.clone(),
             fields.line => section.line as u64,
+            fields.lang => language.clone(),
         );
         if let Some(n) = node {
             document.add_text(fields.id, &n.id);
@@ -461,8 +498,18 @@ fn add(
         if !heading.is_empty() {
             document.add_text(fields.section, &heading);
         }
-        if !names.is_empty() {
-            document.add_text(fields.names, &names);
+        // What is searched as the head of the section: the title, the names, the headings.
+        let head = format!("{} {names} {heading}", shown.as_deref().unwrap_or(""));
+        document.add_text(fields.head_raw, &head);
+        if language::has_pairs(&head) {
+            document.add_text(fields.head_pairs, &head);
+        }
+        if language::has_pairs(&section.text) {
+            document.add_text(fields.body_pairs, &section.text);
+        }
+        if let Some(s) = stems {
+            document.add_text(s.head, &head);
+            document.add_text(s.body, &section.text);
         }
         let parts = name_parts(&format!(
             "{} {heading} {}",
@@ -511,6 +558,7 @@ fn sync(
     graph: &Graph,
     index: &Index,
     fields: &Fields,
+    languages: &Languages,
     previous: Option<Manifest>,
 ) -> Result<(SyncStats, BTreeMap<String, String>), Error> {
     let known = previous.map(|m| m.files).unwrap_or_default();
@@ -551,7 +599,7 @@ fn sync(
             writer.delete_term(Term::from_field_text(fields.path, path));
         }
         for (path, node) in to_index {
-            add(&writer, fields, root, &path, node)?;
+            add(&writer, fields, languages, root, &path, node)?;
         }
         writer.commit()?;
         writer.wait_merging_threads()?;
@@ -578,6 +626,7 @@ fn live_lock() -> std::sync::MutexGuard<'static, Option<Live>> {
 // spec: REQ-SEARCH-0001
 // spec: REQ-SEARCH-0002
 // spec: REQ-SEARCH-0005
+// spec: REQ-SEARCH-0006
 /// Searches the nodes of `graph`. With `persist` the index is kept under
 /// `.oxispec/cache/search` and updated in place, otherwise it is built in
 /// memory for this one search. `rebuild` throws a stored index away first.
@@ -598,7 +647,8 @@ pub fn search(
             return Ok((hits, SyncStats::default()));
         }
     }
-    let (schema, fields) = schema();
+    let languages = Languages::of_project(root);
+    let (schema, fields) = schema(&languages);
     let dir = root.join(SEARCH_DIR);
     // Two processes must not build or update the stored index at once: one would
     // delete the files the other is writing. The lock is released when `_lock` is dropped.
@@ -615,15 +665,15 @@ pub fn search(
         None
     };
     let (index, previous) = if persist {
-        open(&dir, &schema, rebuild)?
+        open(&dir, &schema, &languages, rebuild)?
     } else {
         let index = Index::create_in_ram(schema);
-        register_tokenizers(&index);
+        language::register(&index, &languages.codes);
         (index, None)
     };
-    let (stats, files) = sync(root, graph, &index, &fields, previous)?;
+    let (stats, files) = sync(root, graph, &index, &fields, &languages, previous)?;
     if persist && (stats.changed() > 0 || !dir.join(MANIFEST).exists()) {
-        write_manifest(&dir, &Manifest::current(files))?;
+        write_manifest(&dir, &Manifest::current(files, &languages.signature))?;
     }
     let reader = index.reader()?;
     let hits = run(&index, &reader, &fields, query)?;
@@ -682,24 +732,36 @@ fn find(
     limit: usize,
 ) -> Result<Vec<Hit>, Error> {
     let searcher = reader.searcher();
-    let mut parser = QueryParser::for_index(
-        index,
-        vec![
-            fields.ids,
-            fields.title,
-            fields.names,
-            fields.body,
-            fields.parts,
-        ],
-    );
+    let mut searched = vec![
+        fields.ids,
+        fields.head_raw,
+        fields.body_raw,
+        fields.head_pairs,
+        fields.body_pairs,
+        fields.parts,
+    ];
+    for s in &fields.stems {
+        searched.push(s.head);
+        searched.push(s.body);
+    }
+    let mut parser = QueryParser::for_index(index, searched);
     if every_word {
         parser.set_conjunction_by_default();
     }
     parser.set_field_boost(fields.ids, 4.0);
-    parser.set_field_boost(fields.title, 3.0);
-    parser.set_field_boost(fields.names, 3.0);
+    parser.set_field_boost(fields.head_raw, 3.0);
+    parser.set_field_boost(fields.head_pairs, 3.0);
+    for s in &fields.stems {
+        parser.set_field_boost(s.head, 3.0);
+    }
     // A query with a stray quote or colon is still a query: search for what parses.
-    let (parsed, _problems) = parser.parse_query_lenient(&query.text);
+    let (mut parsed, _problems) = parser.parse_query_lenient(&query.text);
+    if !every_word && let Some(pairs) = pairs_in_common(index, fields, &query.text) {
+        parsed = Box::new(BooleanQuery::new(vec![
+            (Occur::Should, parsed),
+            (Occur::Should, pairs),
+        ]));
+    }
 
     let mut clauses: Vec<(Occur, Box<dyn Query>)> = vec![(Occur::Must, parsed)];
     if !query.types.is_empty() {
@@ -723,7 +785,22 @@ fn find(
         ));
     }
     let combined = BooleanQuery::new(clauses);
-    let snippets = SnippetGenerator::create(&searcher, &combined, fields.body)?;
+    // The text is stored once, as written. The words that matched may be the words as written, their
+    // stems, or pairs of characters, so there is a generator for each and the one with most
+    // matches is shown.
+    let mut snippets = vec![SnippetGenerator::create(
+        &searcher,
+        &combined,
+        fields.body_raw,
+    )?];
+    snippets.push(SnippetGenerator::create(
+        &searcher,
+        &combined,
+        fields.body_pairs,
+    )?);
+    for s in &fields.stems {
+        snippets.push(SnippetGenerator::create(&searcher, &combined, s.body)?);
+    }
 
     // A file has a section for each heading and a result is the best section of a file, so the
     // sections are read in order of score until `limit` different files are found.
@@ -739,8 +816,14 @@ fn find(
             if !seen.insert(path.clone()) {
                 continue;
             }
-            let snippet = snippets.snippet_from_doc(&document);
-            let snippet = (!snippet.fragment().is_empty()).then(|| highlight(&snippet));
+            let stored = text(&document, fields.body_raw).unwrap_or_default();
+            let snippet = snippets
+                .iter()
+                .map(|g| g.snippet(&stored))
+                .max_by_key(|s| s.highlighted().len());
+            let snippet = snippet
+                .filter(|s| !s.fragment().is_empty())
+                .map(|s| highlight(&s));
             hits.push(Hit {
                 id: text(&document, fields.id),
                 ty: text(&document, fields.ty),
@@ -767,12 +850,61 @@ fn find(
     }
 }
 
+/// A sentence in a script written without spaces is one run of characters, so it is one phrase of
+/// pairs and finds only the text that says it the same way. This is the query for text that has
+/// at least half of its pairs, wherever they are.
+fn pairs_in_common(index: &Index, fields: &Fields, text: &str) -> Option<Box<dyn Query>> {
+    if !language::has_pairs(text) {
+        return None;
+    }
+    let mut analyzer = index.tokenizers().get(language::PAIRS)?;
+    let mut stream = analyzer.token_stream(text);
+    let mut pairs: Vec<String> = Vec::new();
+    while stream.advance() {
+        let token = &stream.token().text;
+        if language::has_pairs(token) && !pairs.contains(token) {
+            pairs.push(token.clone());
+        }
+    }
+    if pairs.len() < 3 {
+        return None;
+    }
+    let mut each: Vec<Box<dyn Query>> = Vec::new();
+    for pair in &pairs {
+        let in_either: Vec<(Occur, Box<dyn Query>)> = [fields.head_pairs, fields.body_pairs]
+            .iter()
+            .map(|f| {
+                let term = Term::from_field_text(*f, pair);
+                let q: Box<dyn Query> =
+                    Box::new(TermQuery::new(term, IndexRecordOption::WithFreqs));
+                (Occur::Should, q)
+            })
+            .collect();
+        each.push(Box::new(BooleanQuery::new(in_either)));
+    }
+    let needed = pairs.len().div_ceil(2).max(2);
+    Some(Box::new(BooleanQuery::with_minimum_required_clauses(
+        each.into_iter().map(|q| (Occur::Should, q)).collect(),
+        needed,
+    )))
+}
+
 /// The fragment on one line, with the matched words in `**`.
 fn highlight(snippet: &tantivy::snippet::Snippet) -> String {
     let fragment = snippet.fragment();
     let mut out = String::new();
     let mut from = 0;
-    for range in snippet.highlighted() {
+    // Overlapping pairs of characters give overlapping ranges: show them as one.
+    let mut ranges: Vec<std::ops::Range<usize>> = snippet.highlighted().to_vec();
+    ranges.sort_by_key(|r| r.start);
+    let mut merged: Vec<std::ops::Range<usize>> = Vec::new();
+    for range in ranges {
+        match merged.last_mut() {
+            Some(last) if range.start <= last.end => last.end = last.end.max(range.end),
+            _ => merged.push(range),
+        }
+    }
+    for range in merged {
         out.push_str(&fragment[from..range.start]);
         out.push_str("**");
         out.push_str(&fragment[range.clone()]);
@@ -1286,5 +1418,123 @@ mod tests {
         let graph = Graph::load(other.path());
         search(other.path(), &graph, false, false, &query("session")).unwrap();
         assert!(!other.path().join(SEARCH_DIR).exists());
+    }
+
+    fn with_languages(root: &Path, yaml: &str) {
+        write(
+            root,
+            ".oxispec/config.yaml",
+            &format!("modules: [core]\n{yaml}"),
+        );
+    }
+
+    // verifies: REQ-SEARCH-0006.S1
+    #[test]
+    fn words_are_matched_by_the_stems_of_the_language_of_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        with_languages(
+            root,
+            "search:\n  document_languages: [en, de]\n  paths:\n    specs/de/**: de\n",
+        );
+        write(
+            root,
+            "specs/de/a.md",
+            "# Zahlung\n\nDie Rückerstattungen werden geprüft.\n",
+        );
+        write(root, "specs/b.md", "# Payment\n\nRefunds are checked.\n");
+        let ask = |text: &str| {
+            let graph = Graph::load(root);
+            search(root, &graph, true, false, &query(text)).unwrap().0
+        };
+        let hits = ask("Rückerstattung");
+        assert_eq!(hits.len(), 1, "{hits:?}");
+        assert_eq!(hits[0].path, PathBuf::from("specs/de/a.md"));
+        assert!(!hits[0].partial);
+        let hits = ask("refund");
+        assert_eq!(hits.len(), 1, "{hits:?}");
+        assert_eq!(hits[0].path, PathBuf::from("specs/b.md"));
+    }
+
+    // verifies: REQ-SEARCH-0006.S2
+    #[test]
+    fn text_without_spaces_is_matched_by_pairs_of_characters() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        with_languages(
+            root,
+            "search:\n  document_languages: [en, ja]\n  paths:\n    specs/ja/**: ja\n",
+        );
+        write(
+            root,
+            "specs/ja/a.md",
+            "# 返金\n\n返金は五営業日以内に行います。\n",
+        );
+        write(root, "specs/b.md", "# Other\n\nNothing here.\n");
+        let graph = Graph::load(root);
+        let (hits, _) = search(root, &graph, true, false, &query("営業日")).unwrap();
+        assert_eq!(hits.len(), 1, "{hits:?}");
+        assert!(
+            hits[0].snippet.as_deref().unwrap().contains("**"),
+            "{hits:?}"
+        );
+        let (hits, _) = search(root, &graph, true, false, &query("セッション")).unwrap();
+        assert!(hits.is_empty(), "{hits:?}");
+    }
+
+    // verifies: REQ-SEARCH-0006.S3
+    // verifies: REQ-SEARCH-0006.S4
+    #[test]
+    fn the_language_of_a_file_comes_from_its_frontmatter_then_its_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        with_languages(
+            root,
+            "search:\n  document_languages: [en, de]\n  paths:\n    specs/de/**: de\n",
+        );
+        write(root, "specs/de/a.md", "# A\n\nDie Zahlungen laufen.\n");
+        write(
+            root,
+            "specs/b.md",
+            "---\nlanguage: de\n---\n# B\n\nDie Zahlungen laufen.\n",
+        );
+        write(root, "specs/c.md", "# C\n\nDie Zahlungen laufen.\n");
+        write(
+            root,
+            "specs/d.md",
+            "---\nlanguage: fr\n---\n# D\n\nDie Zahlungen laufen.\n",
+        );
+        let graph = Graph::load(root);
+        let (hits, _) = search(root, &graph, true, false, &query("Zahlung")).unwrap();
+        let mut found: Vec<String> = hits.iter().map(|h| h.path.display().to_string()).collect();
+        found.sort();
+        assert_eq!(found, ["specs/b.md", "specs/de/a.md"], "{hits:?}");
+        let (hits, _) = search(root, &graph, true, false, &query("Zahlungen")).unwrap();
+        assert_eq!(
+            hits.len(),
+            4,
+            "as written, the word is found in every file: {hits:?}"
+        );
+    }
+
+    // verifies: REQ-SEARCH-0006.S5
+    #[test]
+    fn the_index_is_made_again_when_the_languages_change() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        write(
+            root,
+            "specs/a.md",
+            "# A\n\nDie Rückerstattungen werden geprüft.\n",
+        );
+        let ask = |text: &str| {
+            let graph = Graph::load(root);
+            search(root, &graph, true, false, &query(text)).unwrap()
+        };
+        assert!(ask("Rückerstattung").0.is_empty());
+        with_languages(root, "search:\n  document_languages: [de]\n");
+        let (hits, stats) = ask("Rückerstattung");
+        assert_eq!(hits.len(), 1, "{hits:?}");
+        assert_eq!(stats.added, 1, "everything was read again");
     }
 }
