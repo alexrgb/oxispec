@@ -104,3 +104,37 @@ fn processes_sharing_a_project_do_not_clash_and_writers_get_distinct_ids() {
     ]);
     assert!(text.contains("0 requirements share an ID"), "{text}");
 }
+
+#[test]
+fn the_search_test_asks_every_kind_of_query_and_agrees_with_the_baseline() {
+    let baseline = format!(
+        "{}/baselines/search.json",
+        env!("CARGO_MANIFEST_DIR").replace('\\', "/")
+    );
+    let text = ok(&["search", "--sizes", "100", "--baseline", &baseline]);
+    assert!(text.contains("100 documents, 145 queries"), "{text}");
+    for kind in ["exact", "typo", "non-node", "code-name", "english-query"] {
+        assert!(text.contains(kind), "{kind} is not in:\n{text}");
+    }
+}
+
+#[test]
+fn a_search_that_finds_less_than_the_baseline_fails() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let file = dir.path().join("baseline.json");
+    std::fs::write(
+        &file,
+        r#"{"sizes":{"100":{"cells":{"exact/en":{"of":3,"found":9,"first":9}}}}}"#,
+    )
+    .expect("writes");
+    let out = stress(&[
+        "search",
+        "--sizes",
+        "100",
+        "--baseline",
+        file.to_str().unwrap(),
+    ]);
+    let text = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success(), "{text}");
+    assert!(text.contains("exact/en: found 3 of 3, was 9"), "{text}");
+}

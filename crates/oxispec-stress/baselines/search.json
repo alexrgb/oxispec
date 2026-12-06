@@ -1,0 +1,830 @@
+{
+ "note": "Cells of `oxispec-stress search` for today's search. A change may find more, never less. Timings are not kept here: they depend on the machine.",
+ "sizes": {
+  "100": {
+   "cells": {
+    "code-name/en": {
+     "first": 1,
+     "found": 1,
+     "of": 2
+    },
+    "deep/en": {
+     "first": 1,
+     "found": 1,
+     "of": 1
+    },
+    "english-query/de": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "english-query/es": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "english-query/fr": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "english-query/ja": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "english-query/pl": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "english-query/ru": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "english-query/zh": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "exact/de": {
+     "first": 0,
+     "found": 3,
+     "of": 3
+    },
+    "exact/en": {
+     "first": 0,
+     "found": 3,
+     "of": 3
+    },
+    "exact/es": {
+     "first": 0,
+     "found": 3,
+     "of": 3
+    },
+    "exact/fr": {
+     "first": 0,
+     "found": 3,
+     "of": 3
+    },
+    "exact/ja": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "exact/pl": {
+     "first": 0,
+     "found": 3,
+     "of": 3
+    },
+    "exact/ru": {
+     "first": 0,
+     "found": 3,
+     "of": 3
+    },
+    "exact/zh": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "form/de": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "form/en": {
+     "first": 0,
+     "found": 3,
+     "of": 3
+    },
+    "form/es": {
+     "first": 0,
+     "found": 2,
+     "of": 3
+    },
+    "form/fr": {
+     "first": 0,
+     "found": 3,
+     "of": 3
+    },
+    "form/pl": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "form/ru": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "id/en": {
+     "first": 1,
+     "found": 1,
+     "of": 1
+    },
+    "id/ja": {
+     "first": 1,
+     "found": 1,
+     "of": 1
+    },
+    "id/ru": {
+     "first": 1,
+     "found": 1,
+     "of": 1
+    },
+    "inner/ja": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "inner/zh": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "mixed-language/de": {
+     "first": 1,
+     "found": 1,
+     "of": 1
+    },
+    "non-node/en": {
+     "first": 0,
+     "found": 0,
+     "of": 1
+    },
+    "non-node/ru": {
+     "first": 0,
+     "found": 0,
+     "of": 1
+    },
+    "sentence/de": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "sentence/en": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "sentence/es": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "sentence/fr": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "sentence/ja": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "sentence/pl": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "sentence/ru": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "sentence/zh": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "synonym/de": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "synonym/en": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "synonym/es": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "synonym/fr": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "synonym/ja": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "synonym/pl": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "synonym/ru": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "synonym/zh": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "title/en": {
+     "first": 0,
+     "found": 0,
+     "of": 1
+    },
+    "typo/de": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "typo/en": {
+     "first": 0,
+     "found": 1,
+     "of": 3
+    },
+    "typo/es": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "typo/fr": {
+     "first": 0,
+     "found": 1,
+     "of": 3
+    },
+    "typo/pl": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "typo/ru": {
+     "first": 0,
+     "found": 1,
+     "of": 3
+    }
+   },
+   "documents": 100
+  },
+  "1000": {
+   "cells": {
+    "code-name/en": {
+     "first": 1,
+     "found": 1,
+     "of": 2
+    },
+    "deep/en": {
+     "first": 1,
+     "found": 1,
+     "of": 1
+    },
+    "english-query/de": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "english-query/es": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "english-query/fr": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "english-query/ja": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "english-query/pl": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "english-query/ru": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "english-query/zh": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "exact/de": {
+     "first": 0,
+     "found": 3,
+     "of": 3
+    },
+    "exact/en": {
+     "first": 0,
+     "found": 3,
+     "of": 3
+    },
+    "exact/es": {
+     "first": 0,
+     "found": 3,
+     "of": 3
+    },
+    "exact/fr": {
+     "first": 0,
+     "found": 3,
+     "of": 3
+    },
+    "exact/ja": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "exact/pl": {
+     "first": 0,
+     "found": 3,
+     "of": 3
+    },
+    "exact/ru": {
+     "first": 0,
+     "found": 3,
+     "of": 3
+    },
+    "exact/zh": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "form/de": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "form/en": {
+     "first": 0,
+     "found": 3,
+     "of": 3
+    },
+    "form/es": {
+     "first": 0,
+     "found": 2,
+     "of": 3
+    },
+    "form/fr": {
+     "first": 0,
+     "found": 3,
+     "of": 3
+    },
+    "form/pl": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "form/ru": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "id/en": {
+     "first": 1,
+     "found": 1,
+     "of": 1
+    },
+    "id/ja": {
+     "first": 1,
+     "found": 1,
+     "of": 1
+    },
+    "id/ru": {
+     "first": 1,
+     "found": 1,
+     "of": 1
+    },
+    "inner/ja": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "inner/zh": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "mixed-language/de": {
+     "first": 1,
+     "found": 1,
+     "of": 1
+    },
+    "non-node/en": {
+     "first": 0,
+     "found": 0,
+     "of": 1
+    },
+    "non-node/ru": {
+     "first": 0,
+     "found": 0,
+     "of": 1
+    },
+    "sentence/de": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "sentence/en": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "sentence/es": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "sentence/fr": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "sentence/ja": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "sentence/pl": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "sentence/ru": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "sentence/zh": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "synonym/de": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "synonym/en": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "synonym/es": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "synonym/fr": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "synonym/ja": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "synonym/pl": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "synonym/ru": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "synonym/zh": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "title/en": {
+     "first": 0,
+     "found": 0,
+     "of": 1
+    },
+    "typo/de": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "typo/en": {
+     "first": 0,
+     "found": 1,
+     "of": 3
+    },
+    "typo/es": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "typo/fr": {
+     "first": 0,
+     "found": 1,
+     "of": 3
+    },
+    "typo/pl": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "typo/ru": {
+     "first": 0,
+     "found": 1,
+     "of": 3
+    }
+   },
+   "documents": 1000
+  },
+  "10000": {
+   "cells": {
+    "code-name/en": {
+     "first": 1,
+     "found": 1,
+     "of": 2
+    },
+    "deep/en": {
+     "first": 1,
+     "found": 1,
+     "of": 1
+    },
+    "english-query/de": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "english-query/es": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "english-query/fr": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "english-query/ja": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "english-query/pl": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "english-query/ru": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "english-query/zh": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "exact/de": {
+     "first": 0,
+     "found": 3,
+     "of": 3
+    },
+    "exact/en": {
+     "first": 0,
+     "found": 3,
+     "of": 3
+    },
+    "exact/es": {
+     "first": 0,
+     "found": 3,
+     "of": 3
+    },
+    "exact/fr": {
+     "first": 0,
+     "found": 3,
+     "of": 3
+    },
+    "exact/ja": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "exact/pl": {
+     "first": 0,
+     "found": 3,
+     "of": 3
+    },
+    "exact/ru": {
+     "first": 0,
+     "found": 3,
+     "of": 3
+    },
+    "exact/zh": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "form/de": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "form/en": {
+     "first": 0,
+     "found": 3,
+     "of": 3
+    },
+    "form/es": {
+     "first": 0,
+     "found": 2,
+     "of": 3
+    },
+    "form/fr": {
+     "first": 0,
+     "found": 3,
+     "of": 3
+    },
+    "form/pl": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "form/ru": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "id/en": {
+     "first": 1,
+     "found": 1,
+     "of": 1
+    },
+    "id/ja": {
+     "first": 1,
+     "found": 1,
+     "of": 1
+    },
+    "id/ru": {
+     "first": 1,
+     "found": 1,
+     "of": 1
+    },
+    "inner/ja": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "inner/zh": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "mixed-language/de": {
+     "first": 1,
+     "found": 1,
+     "of": 1
+    },
+    "non-node/en": {
+     "first": 0,
+     "found": 0,
+     "of": 1
+    },
+    "non-node/ru": {
+     "first": 0,
+     "found": 0,
+     "of": 1
+    },
+    "sentence/de": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "sentence/en": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "sentence/es": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "sentence/fr": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "sentence/ja": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "sentence/pl": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "sentence/ru": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "sentence/zh": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "synonym/de": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "synonym/en": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "synonym/es": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "synonym/fr": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "synonym/ja": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "synonym/pl": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "synonym/ru": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "synonym/zh": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "title/en": {
+     "first": 0,
+     "found": 0,
+     "of": 1
+    },
+    "typo/de": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "typo/en": {
+     "first": 0,
+     "found": 1,
+     "of": 3
+    },
+    "typo/es": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "typo/fr": {
+     "first": 0,
+     "found": 1,
+     "of": 3
+    },
+    "typo/pl": {
+     "first": 0,
+     "found": 0,
+     "of": 3
+    },
+    "typo/ru": {
+     "first": 0,
+     "found": 1,
+     "of": 3
+    }
+   },
+   "documents": 10000
+  }
+ }
+}

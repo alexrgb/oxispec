@@ -41,6 +41,20 @@ When it makes the project itself, `run` first checks the answers: `check` must r
 
 A command over its budget (seconds and megabytes, per preset, in `crates/oxispec-stress/src/run.rs`) fails the run. The budget is compared with the best of the runs, because a busy machine makes a run slower and never faster. The budgets are about four times what a laptop measured, so a slow runner passes and a change that makes something several times slower does not. `--no-budget` reports without failing. `--json FILE` writes the numbers.
 
+## `search`: facts in several languages among many documents
+
+```bash
+./target/release/oxispec-stress search                                  # 100, 1,000 and 10,000 documents
+./target/release/oxispec-stress search --sizes 100,50000 --json search.json
+./target/release/oxispec-stress search --baseline crates/oxispec-stress/baselines/search.json
+```
+
+It writes a project of the given number of documents, three facts in each of eight languages (English, German, French, Spanish, Russian, Polish, Japanese, Chinese) among generated documents, and asks 145 queries: the words of the text, other forms of them, a word inside running text, a question as a sentence, a synonym, a typo, an English query for a text in another language, an ID, the title in front matter, a name from code (`refundPayment`), a fact deep in a long document, a document that is not a node, and a German sentence inside an English document. Some generated documents repeat the words of a query, so that the answer does not always rank first.
+
+For each size it prints, for every kind of query and language, how many were found in the first five results and, in brackets, how many in first place, and then the time of the first search, of a search with nothing changed, after editing 1% of the documents, the 95th percentile of a query, the size of the index and the peak memory.
+
+`--baseline` takes a file written by `--json` and fails when a kind of query in a language finds less, or ranks first less often, than the file says. The file in the repository, `crates/oxispec-stress/baselines/search.json`, is what search did when the test was written, so a change to search may find more and never less; when it finds more, write the file again. With 10,000 documents the run also fails when a search with nothing changed, or a query at the 95th percentile, takes a second or more (`--no-budget` turns that off). The reason for the test is [ADR-0007](../specs/adr/0007-search-by-section-with-words-and-vectors-from-the-operators-tools.md); the results are in [search.md](search.md#languages-and-kinds-of-query).
+
 ## `load`: many at once
 
 - **`--mode mcp`** starts `--clients` MCP servers and sends each `--requests` calls, one after another, in the mix an agent makes: searches, reads of one node, context packs, neighbours, and now and then a whole-project check. It reports calls, errors and p50, p95, p99 and max latency per tool, and requests per second. `--max-p95-ms` and `--max-errors` set the pass line.
