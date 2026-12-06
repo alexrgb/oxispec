@@ -482,6 +482,83 @@ fn adr(root: &Path, id: &str, front: &str, title: &str, body: &str) -> Result<()
     Ok(())
 }
 
+/// What an agent that followed the `oxispec-write-search-words` skill would have written for the
+/// documents that hold the facts: the synonym and the other form in the language of the document,
+/// and the English words for the sections of the other languages. The generated filler has none:
+/// an agent does not read 50,000 documents.
+fn related_words(bin: &Path, root: &Path, langs: &[Language]) -> Result<()> {
+    let list = |code: &str| -> Result<Vec<Value>> {
+        let out = Command::new(bin)
+            .args([
+                "search-words",
+                "list",
+                "--json",
+                "--state",
+                "all",
+                "--limit",
+                "1000000",
+                "--language",
+                code,
+            ])
+            .current_dir(root)
+            .output()?;
+        if !out.status.success() {
+            bail!(
+                "search-words list: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+        }
+        let v: Value = serde_json::from_slice(&out.stdout)?;
+        Ok(v["sections"].as_array().cloned().unwrap_or_default())
+    };
+    let mut items: Vec<Value> = Vec::new();
+    let mut english: Option<Vec<Value>> = None;
+    for lang in langs {
+        let own = list(lang.code)?;
+        if english.is_none() {
+            english = Some(list("en")?);
+        }
+        let english = english.as_ref().unwrap();
+        let up = lang.code.to_uppercase();
+        for (k, concept) in lang.concepts.iter().enumerate() {
+            let file = format!("ADR-{up}-{:04}.md", k + 1);
+            let section = format!("Record {} > Context", k + 1);
+            let find = |all: &[Value]| -> Option<Value> {
+                all.iter()
+                    .find(|s| {
+                        s["path"].as_str().is_some_and(|p| p.ends_with(&file))
+                            && s["section"] == section.as_str()
+                    })
+                    .cloned()
+            };
+            let mut write = |section: Option<Value>, code: &str, words: Vec<&str>| {
+                if let Some(s) = section {
+                    items.push(json!({
+                        "path": s["path"], "language": code, "section": s["section"],
+                        "part": s["part"], "hash": s["hash"], "words": words,
+                    }));
+                }
+            };
+            write(find(&own), lang.code, vec![concept.synonym, concept.form]);
+            if lang.code != "en" {
+                write(find(english), "en", vec![ENGLISH[k]]);
+            }
+        }
+    }
+    let file = root.join(".oxispec/stress-words.json");
+    fs::write(&file, serde_json::to_vec(&items)?)?;
+    let out = Command::new(bin)
+        .args(["search-words", "add"])
+        .arg(&file)
+        .current_dir(root)
+        .output()?;
+    if !out.status.success() {
+        bail!("search-words add: {}", String::from_utf8_lossy(&out.stderr));
+    }
+    fs::remove_file(&file)?;
+    Ok(())
+}
+
 /// Writes the project for `size` documents and returns the cases to ask.
 fn build(bin: &Path, root: &Path, size: usize) -> Result<Vec<Case>> {
     fs::create_dir_all(root)?;
@@ -656,6 +733,7 @@ fn build(bin: &Path, root: &Path, size: usize) -> Result<Vec<Case>> {
         }
     }
     written += similar;
+    related_words(bin, root, &langs)?;
     // The rest is filler, in every language in turn.
     let mut n = 0;
     while written < size {
@@ -685,8 +763,15 @@ fn build(bin: &Path, root: &Path, size: usize) -> Result<Vec<Case>> {
     Ok(cases)
 }
 
-fn search_args(query: &str) -> Vec<String> {
-    ["search", "--json", "--limit", "5", "--", query]
+/// How many results a kind of query is read from. An English query names a fact that is written
+/// in eight languages, so five results cannot hold the document of every language.
+fn limit_of(kind: &str) -> usize {
+    if kind == "english-query" { 20 } else { 5 }
+}
+
+fn search_args(query: &str, limit: usize) -> Vec<String> {
+    let limit = limit.to_string();
+    ["search", "--json", "--limit", limit.as_str(), "--", query]
         .iter()
         .map(|s| s.to_string())
         .collect()
@@ -698,10 +783,10 @@ struct Timed {
 }
 
 /// One search: the answer, and how long it took.
-fn ask(bin: &Path, root: &Path, query: &str) -> Result<(Duration, Value)> {
+fn ask(bin: &Path, root: &Path, query: &str, limit: usize) -> Result<(Duration, Value)> {
     let started = std::time::Instant::now();
     let out = Command::new(bin)
-        .args(search_args(query))
+        .args(search_args(query, limit))
         .current_dir(root)
         .output()?;
     let wall = started.elapsed();
@@ -713,7 +798,7 @@ fn ask(bin: &Path, root: &Path, query: &str) -> Result<(Duration, Value)> {
 }
 
 fn time_only(bin: &Path, root: &Path, query: &str) -> Result<Timed> {
-    let s = run::timed(bin, root, &search_args(query))?;
+    let s = run::timed(bin, root, &search_args(query, 5))?;
     if s.code != 0 {
         bail!("search failed: {}", s.stderr);
     }
@@ -781,7 +866,7 @@ fn measure(bin: &Path, size: usize, scratch: &Path) -> Result<Value> {
     let mut times = Vec::new();
     let mut cells: BTreeMap<String, (usize, usize, usize)> = BTreeMap::new();
     for case in &cases {
-        let (wall, v) = ask(bin, &root, &case.query)?;
+        let (wall, v) = ask(bin, &root, &case.query, limit_of(case.kind))?;
         times.push(wall.as_secs_f64());
         let paths: Vec<&str> = v["hits"]
             .as_array()

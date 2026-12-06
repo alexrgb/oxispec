@@ -219,6 +219,7 @@ external:                   # optional: IDs of another system, with an optional 
 ignore: ['docs/_templates/**', 'docs/drafts/*.md']   # optional: markdown files that are not read as nodes
 search:                     # optional: the languages of the documents, see search.md
   document_languages: [en, de, ja]   # the first is the language of a file that says nothing else
+  query_languages: [es]              # other languages people search in, see search.md
   paths: { 'docs/de/**': de, 'docs/ja/**': ja }   # the first glob that matches decides; `language:` in a front matter comes before
 sources:                    # optional: rows of tables are nodes, see trace.md
   - files: 'docs/*/test-cases.md'

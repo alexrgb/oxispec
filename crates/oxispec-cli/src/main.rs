@@ -280,6 +280,11 @@ enum Command {
         #[arg(long, value_name = "FILE")]
         audit_log: Option<PathBuf>,
     },
+    /// Related words for search: the sections that have none yet, and words an agent wrote
+    SearchWords {
+        #[command(subcommand)]
+        action: SearchWordsAction,
+    },
     /// An API as the requirements state it
     Api {
         #[command(subcommand)]
@@ -972,6 +977,31 @@ enum NewKind {
 }
 
 #[derive(Subcommand)]
+enum SearchWordsAction {
+    /// List the sections that need related words, once for each language the project searches in
+    List {
+        /// Only this language
+        #[arg(long)]
+        language: Option<String>,
+        /// Which sections: `todo` (missing or old), `missing`, `old`, `current` or `all`
+        #[arg(long, default_value = "todo")]
+        state: String,
+        /// How many sections to list
+        #[arg(long, short = 'n', default_value_t = 20)]
+        limit: usize,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Keep the words an agent wrote: a JSON array of `{path, language, section, part, hash,
+    /// words}`, taken from a section that `list` printed, read from FILE or from the input
+    Add {
+        file: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Subcommand)]
 enum ApiAction {
     /// Everything the project says about an operation: its requirement, PRD, decisions, debt,
     /// risks, test plans, responses and how each scenario is tested. Name it by its call
@@ -1351,6 +1381,22 @@ fn run(cli: Cli) -> Result<ExitCode> {
                     json,
                     cache,
                 )?,
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::SearchWords { action } => {
+            let root = project_root(cli.root.as_deref())?;
+            match action {
+                SearchWordsAction::List {
+                    language,
+                    state,
+                    limit,
+                    json,
+                } => search::words_list(&root, language.as_deref(), &state, limit, json, cache)?,
+                SearchWordsAction::Add { file, json } => {
+                    let _lock = lock_project(&root)?;
+                    search::words_add(&root, file.as_deref(), json, cache)?
+                }
             }
             Ok(ExitCode::SUCCESS)
         }

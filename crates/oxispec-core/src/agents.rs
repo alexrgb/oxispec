@@ -118,6 +118,12 @@ pub const SKILLS: &[Skill] = &[
         body: include_str!("../skills/sync-code.md"),
     },
     Skill {
+        name: "oxispec-write-search-words",
+        description: "Write related words for search: translations, synonyms and word forms for the sections of the documents, in each language the project searches in, and ask again with other words when a search finds little. Use when search misses a section because it is worded differently or written in another language.",
+        requires: &["core"],
+        body: include_str!("../skills/write-search-words.md"),
+    },
+    Skill {
         name: "oxispec-write-adr",
         description: "Write an architecture decision record with its options, decision and consequences, and link it to what it explains. Use for a decision that is hard to reverse.",
         requires: &["adrs"],

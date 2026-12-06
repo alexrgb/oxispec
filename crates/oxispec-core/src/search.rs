@@ -26,6 +26,7 @@ use crate::node::Node;
 use crate::parse::split_frontmatter;
 
 mod language;
+pub mod words;
 use language::{Kind, Languages};
 
 /// Where the index lives, relative to the project root.
@@ -129,6 +130,8 @@ struct Fields {
     parts: Field,
     /// The same text reduced to stems, for each language of the documents that has a stemmer.
     stems: Vec<StemFields>,
+    /// Related words an agent wrote, for each language that is configured.
+    related: Vec<(String, Field)>,
 }
 
 #[derive(Clone)]
@@ -166,8 +169,9 @@ fn schema(languages: &Languages) -> (Schema, Fields) {
         body_pairs: builder.add_text_field("body_pairs", analyzed(language::PAIRS)),
         parts: builder.add_text_field("parts", analyzed(language::RAW)),
         stems: Vec::new(),
+        related: Vec::new(),
     };
-    for code in &languages.codes {
+    for code in &languages.all {
         if matches!(language::kind(code), Kind::Stemmed(_))
             && !fields.stems.iter().any(|s| s.code == *code)
         {
@@ -178,6 +182,15 @@ fn schema(languages: &Languages) -> (Schema, Fields) {
                 body: builder.add_text_field(&format!("body_{code}"), analyzed(&name)),
             });
         }
+    }
+    for code in &languages.all {
+        let tokenizer = match language::kind(code) {
+            Kind::Stemmed(_) => language::stem_name(code),
+            Kind::Words => language::RAW.to_string(),
+            Kind::NoSpaces => language::PAIRS.to_string(),
+        };
+        let field = builder.add_text_field(&format!("related_{code}"), analyzed(&tokenizer));
+        fields.related.push((code.clone(), field));
     }
     (builder.build(), fields)
 }
@@ -265,13 +278,13 @@ fn open(
     if let Some(manifest) = read_manifest(dir, &languages.signature)
         && let Ok(index) = Index::open_in_dir(dir.join("index"))
     {
-        language::register(&index, &languages.codes);
+        language::register(&index, &languages.all);
         return Ok((index, Some(manifest)));
     }
     let _ = fs::remove_dir_all(dir);
     fs::create_dir_all(dir.join("index"))?;
     let index = Index::create_in_dir(dir.join("index"), schema.clone())?;
-    language::register(&index, &languages.codes);
+    language::register(&index, &languages.all);
     Ok((index, None))
 }
 
@@ -295,6 +308,8 @@ fn read_body(root: &Path, path: &str) -> (String, usize, Option<String>) {
 /// A part of a document: the headings that lead to it, the line it starts at, its text.
 struct Section {
     trail: Vec<String>,
+    /// Which of the sections with the same headings this is: 0, unless a long one was cut.
+    part: usize,
     line: usize,
     text: String,
 }
@@ -339,6 +354,7 @@ fn sections(body: &str, first_line: usize) -> Vec<Section> {
             if !chunk.is_empty() && chunk.len() + piece.len() > CHUNK {
                 out.push(Section {
                     trail: names.clone(),
+                    part: 0,
                     line: chunk_line,
                     text: std::mem::take(&mut chunk),
                 });
@@ -353,6 +369,7 @@ fn sections(body: &str, first_line: usize) -> Vec<Section> {
         if !chunk.is_empty() {
             out.push(Section {
                 trail: names,
+                part: 0,
                 line: chunk_line,
                 text: chunk,
             });
@@ -386,6 +403,12 @@ fn sections(body: &str, first_line: usize) -> Vec<Section> {
         lines.push((n, line));
     }
     flush(&trail, &mut lines);
+    let mut seen: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    for section in &mut out {
+        let count = seen.entry(section.trail.join(" > ")).or_insert(0);
+        section.part = *count;
+        *count += 1;
+    }
     out
 }
 
@@ -439,6 +462,7 @@ fn add(
             .or(written.as_deref()),
     );
     let stems = fields.stems.iter().find(|s| s.code == language);
+    let related = words::read(root, path);
     let parts_of_file = sections(&body, first_line);
     // What is shown as the title: the heading, else the `title:`, else the first requirement;
     // for a document that is not a node, its first heading, else its file name.
@@ -470,6 +494,7 @@ fn add(
     let sections = if parts_of_file.is_empty() {
         vec![Section {
             trail: Vec::new(),
+            part: 0,
             line: first_line,
             text: String::new(),
         }]
@@ -511,6 +536,15 @@ fn add(
             document.add_text(s.head, &head);
             document.add_text(s.body, &section.text);
         }
+        let trail = heading.as_str();
+        for (code, entry) in &related {
+            if entry.section == trail
+                && entry.part == section.part
+                && let Some((_, field)) = fields.related.iter().find(|(c, _)| c == code)
+            {
+                document.add_text(*field, entry.words.join(" "));
+            }
+        }
         let parts = name_parts(&format!(
             "{} {heading} {}",
             shown.as_deref().unwrap_or(""),
@@ -535,6 +569,159 @@ fn documents(root: &Path, graph: &Graph) -> Vec<(PathBuf, String)> {
         .into_iter()
         .filter(|(_, k)| k.starts_with(&prefix) && !nodes.contains(k))
         .collect()
+}
+
+/// A section and one language to write related words for it in.
+#[derive(Debug, Clone, Serialize)]
+pub struct WordsWanted {
+    pub path: String,
+    /// The language to write the words in.
+    pub language: String,
+    /// The language the section is written in.
+    pub section_language: String,
+    /// The headings that lead to the section, joined by ` > `.
+    pub section: String,
+    pub part: usize,
+    pub line: usize,
+    /// The hash of the text. It goes back with the words.
+    pub hash: String,
+    /// `missing`, `old` (written for another text of the section) or `current`.
+    pub state: &'static str,
+    pub text: String,
+}
+
+/// Words an agent wrote for a section.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct NewWords {
+    pub path: String,
+    pub language: String,
+    #[serde(default)]
+    pub section: String,
+    #[serde(default)]
+    pub part: usize,
+    pub hash: String,
+    pub words: Vec<String>,
+}
+
+/// Every file that is searched: the nodes and the documents beside them.
+fn searched_files(root: &Path, graph: &Graph) -> Vec<String> {
+    let mut out: Vec<String> = graph.nodes.iter().map(key).collect();
+    out.extend(documents(root, graph).into_iter().map(|(_, p)| p));
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// What related words each section has in each language that is configured.
+pub fn words_scan(root: &Path, graph: &Graph) -> Vec<WordsWanted> {
+    let languages = Languages::of_project(root);
+    let fronts: std::collections::HashMap<String, Option<String>> = graph
+        .nodes
+        .iter()
+        .map(|n| (key(n), n.front_language.clone()))
+        .collect();
+    let mut out = Vec::new();
+    for path in searched_files(root, graph) {
+        let (body, first_line, written) = read_body(root, &path);
+        let own = languages.of_file(
+            &path,
+            fronts
+                .get(&path)
+                .and_then(|l| l.as_deref())
+                .or(written.as_deref()),
+        );
+        let related = words::read(root, &path);
+        for section in sections(&body, first_line) {
+            let heading = section.trail.join(" > ");
+            let hash = words::hash(&section.text);
+            for code in &languages.all {
+                let state = match related
+                    .iter()
+                    .find(|(c, e)| c == code && e.section == heading && e.part == section.part)
+                {
+                    None => "missing",
+                    Some((_, e)) if e.hash != hash => "old",
+                    Some(_) => "current",
+                };
+                out.push(WordsWanted {
+                    path: path.clone(),
+                    language: code.clone(),
+                    section_language: own.clone(),
+                    section: heading.clone(),
+                    part: section.part,
+                    line: section.line,
+                    hash: hash.clone(),
+                    state,
+                    text: section.text.clone(),
+                });
+            }
+        }
+    }
+    out
+}
+
+/// Keeps the words an agent wrote, after checking that each is for a section that exists as it
+/// is now. Returns how many were kept; nothing is written when one is refused.
+pub fn words_add(root: &Path, graph: &Graph, items: &[NewWords]) -> Result<usize, Error> {
+    let languages = Languages::of_project(root);
+    let files = searched_files(root, graph);
+    let mut current: std::collections::HashMap<(String, String, usize), String> =
+        std::collections::HashMap::new();
+    let mut loaded: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut grouped: BTreeMap<(String, String), Vec<words::Entry>> = BTreeMap::new();
+    for item in items {
+        if !languages.all.contains(&item.language) {
+            return Err(Error::Index(format!(
+                "`{}` is not a language of this project: add it to search.document_languages or search.query_languages",
+                item.language
+            )));
+        }
+        if !files.contains(&item.path) {
+            return Err(Error::Index(format!(
+                "`{}` is not a document that is searched",
+                item.path
+            )));
+        }
+        if loaded.insert(item.path.clone()) {
+            let (body, first_line, _) = read_body(root, &item.path);
+            for s in sections(&body, first_line) {
+                current.insert(
+                    (item.path.clone(), s.trail.join(" > "), s.part),
+                    words::hash(&s.text),
+                );
+            }
+        }
+        let wanted = (item.path.clone(), item.section.clone(), item.part);
+        match current.get(&wanted) {
+            None => {
+                return Err(Error::Index(format!(
+                    "`{}` has no section `{}` (part {}): list the sections again",
+                    item.path, item.section, item.part
+                )));
+            }
+            Some(hash) if *hash != item.hash => {
+                return Err(Error::Index(format!(
+                    "the text of `{}` > `{}` changed since it was listed: list the sections again",
+                    item.path, item.section
+                )));
+            }
+            Some(_) => {}
+        }
+        grouped
+            .entry((item.language.clone(), item.path.clone()))
+            .or_default()
+            .push(words::Entry {
+                section: item.section.clone(),
+                part: item.part,
+                hash: item.hash.clone(),
+                words: words::clean(&item.words),
+            });
+    }
+    let count = grouped.values().map(Vec::len).sum();
+    for ((language, path), entries) in grouped {
+        words::write(root, &language, &path, entries)?;
+    }
+    Ok(count)
 }
 
 /// Changes when the size or the time of a file changes. Reading every document to hash it
@@ -565,13 +752,19 @@ fn sync(
     let mut files = BTreeMap::new();
     let mut stats = SyncStats::default();
     let mut to_index: Vec<(String, Option<&Node>)> = Vec::new();
+    let related = words::signatures(root);
+    let with_words = |path: &str, sig: String| match related.get(path) {
+        Some(w) => format!("{sig}\0{w}"),
+        None => sig,
+    };
     let mut found: Vec<(String, String, Option<&Node>)> = graph
         .nodes
         .iter()
-        .map(|n| (key(n), signature(n), Some(n)))
+        .map(|n| (key(n), with_words(&key(n), signature(n)), Some(n)))
         .collect();
     for (full, path) in documents(root, graph) {
-        found.push((path, file_signature(&full), None));
+        let sig = with_words(&path, file_signature(&full));
+        found.push((path, sig, None));
     }
     for (path, sig, node) in found {
         if files.contains_key(&path) {
@@ -627,6 +820,7 @@ fn live_lock() -> std::sync::MutexGuard<'static, Option<Live>> {
 // spec: REQ-SEARCH-0002
 // spec: REQ-SEARCH-0005
 // spec: REQ-SEARCH-0006
+// spec: REQ-SEARCH-0007
 /// Searches the nodes of `graph`. With `persist` the index is kept under
 /// `.oxispec/cache/search` and updated in place, otherwise it is built in
 /// memory for this one search. `rebuild` throws a stored index away first.
@@ -668,7 +862,7 @@ pub fn search(
         open(&dir, &schema, &languages, rebuild)?
     } else {
         let index = Index::create_in_ram(schema);
-        language::register(&index, &languages.codes);
+        language::register(&index, &languages.all);
         (index, None)
     };
     let (stats, files) = sync(root, graph, &index, &fields, &languages, previous)?;
@@ -744,6 +938,7 @@ fn find(
         searched.push(s.head);
         searched.push(s.body);
     }
+    searched.extend(fields.related.iter().map(|(_, f)| *f));
     let mut parser = QueryParser::for_index(index, searched);
     if every_word {
         parser.set_conjunction_by_default();
@@ -753,6 +948,10 @@ fn find(
     parser.set_field_boost(fields.head_pairs, 3.0);
     for s in &fields.stems {
         parser.set_field_boost(s.head, 3.0);
+    }
+    // Words an agent wrote count less than the text itself.
+    for (_, field) in &fields.related {
+        parser.set_field_boost(*field, 0.5);
     }
     // A query with a stray quote or colon is still a query: search for what parses.
     let (mut parsed, _problems) = parser.parse_query_lenient(&query.text);
@@ -1536,5 +1735,190 @@ mod tests {
         let (hits, stats) = ask("Rückerstattung");
         assert_eq!(hits.len(), 1, "{hits:?}");
         assert_eq!(stats.added, 1, "everything was read again");
+    }
+
+    fn write_words(
+        root: &Path,
+        language: &str,
+        path: &str,
+        section: &str,
+        hash: &str,
+        words: &[&str],
+    ) {
+        let items = [NewWords {
+            path: path.into(),
+            language: language.into(),
+            section: section.into(),
+            part: 0,
+            hash: hash.into(),
+            words: words.iter().map(|w| w.to_string()).collect(),
+        }];
+        let graph = Graph::load(root);
+        words_add(root, &graph, &items).unwrap();
+    }
+
+    fn wanted(root: &Path, language: &str) -> Vec<WordsWanted> {
+        let graph = Graph::load(root);
+        words_scan(root, &graph)
+            .into_iter()
+            .filter(|w| w.language == language)
+            .collect()
+    }
+
+    // verifies: REQ-SEARCH-0007.S1
+    // verifies: REQ-SEARCH-0007.S2
+    #[test]
+    fn a_query_in_another_language_finds_the_section_by_the_words_an_agent_wrote() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        with_languages(root, "search:\n  document_languages: [de, en]\n");
+        write(
+            root,
+            "specs/a.md",
+            "---\nlanguage: de\n---\n# Zahlung\n\nDie Erstattung dauert fünf Tage.\n",
+        );
+        write(
+            root,
+            "specs/b.md",
+            "---\nlanguage: en\n---\n# Refund\n\nA refund takes five days.\n",
+        );
+        let ask = |text: &str| {
+            let graph = Graph::load(root);
+            search(root, &graph, true, false, &query(text)).unwrap().0
+        };
+        let before = ask("reimbursement");
+        assert!(before.is_empty(), "{before:?}");
+        let list = wanted(root, "en");
+        assert_eq!(list.len(), 2, "{list:?}");
+        assert!(list.iter().all(|w| w.state == "missing"));
+        let a = list.iter().find(|w| w.path == "specs/a.md").unwrap();
+        assert_eq!(
+            (a.section.as_str(), a.section_language.as_str()),
+            ("Zahlung", "de")
+        );
+        write_words(
+            root,
+            "en",
+            "specs/a.md",
+            "Zahlung",
+            &a.hash,
+            &["reimbursement", "money back"],
+        );
+        let hits = ask("reimbursement");
+        assert_eq!(hits.len(), 1, "{hits:?}");
+        assert_eq!(hits[0].path, PathBuf::from("specs/a.md"));
+        assert!(
+            hits[0].snippet.is_none(),
+            "the words are not the text: {hits:?}"
+        );
+        let hits = ask("refund");
+        assert_eq!(
+            hits[0].path,
+            PathBuf::from("specs/b.md"),
+            "the text ranks first: {hits:?}"
+        );
+        assert!(wanted(root, "en").iter().any(|w| w.state == "current"));
+    }
+
+    // verifies: REQ-SEARCH-0007.S3
+    // verifies: REQ-SEARCH-0007.S6
+    #[test]
+    fn old_words_are_listed_as_old_and_still_used() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        with_languages(root, "search:\n  document_languages: [de, en]\n");
+        write(
+            root,
+            "specs/a.md",
+            "---\nlanguage: de\n---\n# Zahlung\n\nDie Erstattung dauert fünf Tage.\n",
+        );
+        let hash = wanted(root, "en")[0].hash.clone();
+        write_words(
+            root,
+            "en",
+            "specs/a.md",
+            "Zahlung",
+            &hash,
+            &["reimbursement"],
+        );
+        let ask = |text: &str| {
+            let graph = Graph::load(root);
+            search(root, &graph, true, false, &query(text)).unwrap()
+        };
+        assert_eq!(ask("reimbursement").0.len(), 1);
+        let (_, stats) = ask("reimbursement");
+        assert_eq!(stats.unchanged, 1);
+        write(
+            root,
+            "specs/a.md",
+            "---\nlanguage: de\n---\n# Zahlung\n\nDie Erstattung dauert nun zehn Tage.\n",
+        );
+        assert_eq!(wanted(root, "en")[0].state, "old");
+        assert_eq!(ask("reimbursement").0.len(), 1, "old words are still used");
+        let new_hash = wanted(root, "en")[0].hash.clone();
+        write_words(
+            root,
+            "en",
+            "specs/a.md",
+            "Zahlung",
+            &new_hash,
+            &["repayment"],
+        );
+        let (hits, stats) = ask("repayment");
+        assert_eq!(hits.len(), 1);
+        assert_eq!(stats.updated, 1, "only the document the words are for");
+        assert!(ask("reimbursement").0.is_empty(), "the words were replaced");
+    }
+
+    // verifies: REQ-SEARCH-0007.S4
+    #[test]
+    fn words_for_something_that_is_not_there_are_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        write(root, "specs/a.md", "# A\n\nText.\n");
+        let graph = Graph::load(root);
+        let hash = words_scan(root, &graph)[0].hash.clone();
+        let item = |path: &str, language: &str, section: &str, hash: &str| NewWords {
+            path: path.into(),
+            language: language.into(),
+            section: section.into(),
+            part: 0,
+            hash: hash.into(),
+            words: vec!["w".into()],
+        };
+        let good = item("specs/a.md", "en", "A", &hash);
+        for bad in [
+            item("specs/a.md", "fr", "A", &hash),
+            item("specs/zzz.md", "en", "A", &hash),
+            item("specs/a.md", "en", "B", &hash),
+            item("specs/a.md", "en", "A", "0000"),
+        ] {
+            let err = words_add(root, &graph, &[good.clone(), bad])
+                .unwrap_err()
+                .to_string();
+            assert!(
+                err.contains("list") || err.contains("language") || err.contains("searched"),
+                "{err}"
+            );
+        }
+        assert!(!root.join(words::DIR).exists(), "nothing was kept");
+        assert_eq!(words_add(root, &graph, &[good]).unwrap(), 1);
+    }
+
+    // verifies: REQ-SEARCH-0007.S5
+    #[test]
+    fn a_query_language_has_its_own_stemmer() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        with_languages(
+            root,
+            "search:\n  document_languages: [en]\n  query_languages: [es]\n",
+        );
+        write(root, "specs/a.md", "# Refunds\n\nThe money goes back.\n");
+        let graph = Graph::load(root);
+        let hash = words_scan(root, &graph)[0].hash.clone();
+        write_words(root, "es", "specs/a.md", "Refunds", &hash, &["reembolsos"]);
+        let (hits, _) = search(root, &graph, true, false, &query("reembolso")).unwrap();
+        assert_eq!(hits.len(), 1, "{hits:?}");
     }
 }
