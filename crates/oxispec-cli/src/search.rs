@@ -3,7 +3,9 @@
 use std::path::Path;
 
 use anyhow::{Result, bail};
+use oxispec_core::embedding::Embedder;
 use oxispec_core::search::{NewWords, SearchQuery, WordsWanted, search, words_scan};
+use oxispec_core::vectors;
 use oxispec_core::{OUTPUT_SCHEMA_VERSION, config, index};
 use serde_json::json;
 
@@ -14,6 +16,7 @@ pub struct SearchOptions {
     pub status: Option<String>,
     pub limit: usize,
     pub rebuild: bool,
+    pub no_vectors: bool,
     pub json: bool,
     pub cache: bool,
 }
@@ -39,7 +42,33 @@ pub fn search_command(root: &Path, options: &SearchOptions) -> Result<()> {
             status: options.status.clone(),
             limit: options.limit,
         };
-        let (found, stats) = search(dir, &graph, options.cache, options.rebuild, &query)?;
+        let embedder = if options.no_vectors || options.all_products {
+            None
+        } else {
+            match Embedder::of_user() {
+                Ok(e) => e,
+                Err(why) => {
+                    eprintln!("warning: vectors are not used: {why}");
+                    None
+                }
+            }
+        };
+        let mut asked = query.clone();
+        if embedder.is_some() {
+            // Results by words and by vectors are merged, so more than the limit are read.
+            asked.limit = options.limit * 3;
+        }
+        let (mut found, stats) = search(dir, &graph, options.cache, options.rebuild, &asked)?;
+        if let Some(e) = &embedder {
+            let words = std::mem::take(&mut found);
+            found = match vectors::fuse(dir, e, &query, words.clone(), options.limit) {
+                Ok(h) => h,
+                Err(why) => {
+                    eprintln!("warning: vectors are not used: {why}");
+                    words.into_iter().take(options.limit).collect()
+                }
+            };
+        }
         if top_stats.is_none() {
             top_stats = Some(stats);
         }
@@ -93,7 +122,13 @@ pub fn search_command(root: &Path, options: &SearchOptions) -> Result<()> {
             hit.ty.as_deref().unwrap_or("document"),
             hit.status.as_deref().unwrap_or("-"),
             hit.title.as_deref().unwrap_or(""),
-            if hit.partial { "  [partial]" } else { "" }
+            if hit.partial {
+                "  [partial]"
+            } else if hit.semantic {
+                "  [similar]"
+            } else {
+                ""
+            }
         );
         let place = match hit.line {
             Some(line) => format!("{}:{line}", hit.path.display()),
@@ -197,6 +232,64 @@ pub fn words_add(root: &Path, file: Option<&Path>, json: bool, cache: bool) -> R
         );
     } else {
         println!("kept the words of {kept} sections");
+    }
+    Ok(())
+}
+
+/// `oxispec index --vectors`: make the vectors that are missing or old.
+pub fn vectors_command(root: &Path, rebuild: bool, dry_run: bool, json: bool) -> Result<()> {
+    let embedder = Embedder::of_user()
+        .map_err(|e| anyhow::anyhow!(e))?
+        .ok_or_else(|| {
+            anyhow::anyhow!(
+                "no embedding command is set: put `embedding: {{command: [...], model: ...}}` in your own settings ({}). The oxispec-setup-vectors skill does it",
+                oxispec_core::embedding::settings_path()
+                    .map_or("the user settings file".to_string(), |p| p.display().to_string())
+            )
+        })?;
+    if rebuild && !dry_run {
+        vectors::remove(root);
+    }
+    let graph = index::load(root, true).0;
+    let plan = vectors::plan(root, &graph, &embedder);
+    if !json {
+        outln!(
+            "{} of {} sections have no vector or an old one ({} characters); the text of each goes to `{}`",
+            plan.to_embed,
+            plan.sections,
+            plan.characters,
+            embedder.command().join(" ")
+        );
+    }
+    if dry_run || plan.to_embed == 0 && !rebuild {
+        if json {
+            println!(
+                "{}",
+                json!({"schema_version": OUTPUT_SCHEMA_VERSION, "plan": plan, "embedded": 0})
+            );
+        }
+        return Ok(());
+    }
+    let mut last = 0;
+    let built = vectors::build(root, &graph, &embedder, &mut |done, total| {
+        if !json && total > 0 && (done == total || done / 1000 > last / 1000) {
+            outln!("  {done} of {total}");
+        }
+        last = done;
+    })
+    .map_err(|e| anyhow::anyhow!(e))?;
+    if json {
+        println!(
+            "{}",
+            json!({"schema_version": OUTPUT_SCHEMA_VERSION, "plan": plan, "embedded": built.embedded, "kept": built.kept, "dropped": built.dropped})
+        );
+    } else {
+        outln!(
+            "made {} vectors, kept {}, dropped {}",
+            built.embedded,
+            built.kept,
+            built.dropped
+        );
     }
     Ok(())
 }

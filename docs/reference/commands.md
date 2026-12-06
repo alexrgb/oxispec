@@ -1108,6 +1108,7 @@ Usage: oxispec search [OPTIONS] <QUERY>...
 - `--status <STATUS>`: Only nodes with this status.
 - `-n, --limit <LIMIT>`: How many results to show. Default: `10`.
 - `--rebuild`: Delete the stored search index and build it again.
+- `--no-vectors`: Do not use vectors, even in a project that has them.
 - `--product <PRODUCT>`: Read this product of a monorepo (a folder below this project with a project of its own).
 - `--all-products`: Include every product of a monorepo, each node named `product:ID`.
 - `--json`
@@ -1173,7 +1174,9 @@ Build or refresh the local index in .oxispec/cache
 Usage: oxispec index [OPTIONS]
 ```
 
-- `--rebuild`: Delete the cache first, so every file is parsed again.
+- `--rebuild`: Delete the cache first, so every file is parsed again (and, with --vectors, every vector is made again).
+- `--vectors`: Also make the vectors of the sections that have none or an old one, with the embedding command of the user's settings. It sends their text to that command.
+- `--dry-run`: With --vectors: say how many sections would be sent, and send none.
 - `--json`
 
 ## `oxispec list`

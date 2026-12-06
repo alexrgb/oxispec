@@ -12,6 +12,8 @@ fn run(dir: &Path, args: &[&str]) -> Out {
     let o = Command::new(env!("CARGO_BIN_EXE_oxispec"))
         .args(args)
         .current_dir(dir)
+        // The settings of whoever runs the tests are not read.
+        .env("OXISPEC_USER_CONFIG", "/no/such/oxispec-settings.yaml")
         // So that `oxispec tag` can create annotated tags without a global git identity.
         .env("GIT_COMMITTER_NAME", "test")
         .env("GIT_COMMITTER_EMAIL", "test@example.com")
@@ -8683,7 +8685,11 @@ fn a_node_about_an_entity_is_reviewed_again_when_the_entity_changes() {
 #[test]
 fn each_published_crate_carries_the_license_texts_of_the_project() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    for crate_dir in ["crates/oxispec-core", "crates/oxispec-cli"] {
+    for crate_dir in [
+        "crates/oxispec-core",
+        "crates/oxispec-cli",
+        "crates/oxispec-embed",
+    ] {
         for license in ["LICENSE-MIT", "LICENSE-APACHE"] {
             let own = fs::read_to_string(root.join(crate_dir).join(license))
                 .unwrap_or_else(|e| panic!("{crate_dir} has no {license}: {e}"));
@@ -9822,6 +9828,164 @@ fn coverage_knows_the_status_of_a_story_without_requirements() {
     let out = run(p, &["coverage", "--status", "accepted"]);
     assert!(
         out.stderr.contains("statuses in use: Draft"),
+        "{}",
+        out.stderr
+    );
+}
+
+/// An embedding command that is a shell script, and a settings file that names it.
+#[cfg(unix)]
+fn toy_embedder(dir: &Path, fail: bool) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let script = dir.join("embed.sh");
+    let body = if fail {
+        "#!/bin/sh\ncat >/dev/null\nexit 3\n".to_string()
+    } else {
+        r#"#!/bin/sh
+while IFS= read -r line; do
+  id=$(printf '%s' "$line" | sed 's/.*"id":"\([0-9]*\)".*/\1/')
+  a=0; b=0
+  case "$line" in *refund*|*money*) a=5;; esac
+  case "$line" in *session*|*login*) b=5;; esac
+  printf '{"id":"%s","vector":[%s,%s,1]}\n' "$id" "$a" "$b"
+done
+"#
+        .to_string()
+    };
+    fs::write(&script, body).unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    let settings = dir.join("settings.yaml");
+    fs::write(
+        &settings,
+        format!(
+            "embedding:\n  command: [\"{}\"]\n  model: toy\n",
+            script.display()
+        ),
+    )
+    .unwrap();
+    settings
+}
+
+#[cfg(unix)]
+fn run_with_settings(dir: &Path, settings: &Path, args: &[&str]) -> Out {
+    let o = Command::new(env!("CARGO_BIN_EXE_oxispec"))
+        .args(args)
+        .current_dir(dir)
+        .env("OXISPEC_USER_CONFIG", settings)
+        .output()
+        .expect("binary runs");
+    Out {
+        code: o.status.code().expect("exit code"),
+        stdout: String::from_utf8_lossy(&o.stdout).into_owned(),
+        stderr: String::from_utf8_lossy(&o.stderr).into_owned(),
+    }
+}
+
+// verifies: REQ-SEARCH-0008.S1
+// verifies: REQ-SEARCH-0008.S2
+#[cfg(unix)]
+#[test]
+fn vectors_are_made_on_request_and_a_search_then_finds_by_meaning() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    assert_eq!(
+        run(p, &["init", "--preset", "standard", "--agents", "none"]).code,
+        0
+    );
+    fs::create_dir_all(p.join("oxispec/notes")).unwrap();
+    fs::write(
+        p.join("oxispec/notes/a.md"),
+        "# Payments\n\nThe money goes back to the card.\n",
+    )
+    .unwrap();
+    fs::write(
+        p.join("oxispec/notes/b.md"),
+        "# Access\n\nA login ends the session.\n",
+    )
+    .unwrap();
+    let tools = tempfile::tempdir().unwrap();
+    let settings = toy_embedder(tools.path(), false);
+
+    let out = run_with_settings(p, &settings, &["search", "refund", "--json"]);
+    assert_eq!(
+        json(&out)["hits"].as_array().unwrap().len(),
+        0,
+        "{}",
+        out.stdout
+    );
+    assert!(
+        !p.join(".oxispec/cache/vectors").exists(),
+        "a search makes no vectors"
+    );
+
+    let out = run_with_settings(p, &settings, &["index", "--vectors", "--dry-run"]);
+    assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
+    assert!(out.stdout.contains("2 of 2 sections"), "{}", out.stdout);
+    assert!(!p.join(".oxispec/cache/vectors").exists());
+
+    let out = run_with_settings(p, &settings, &["index", "--vectors"]);
+    assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
+    assert!(out.stdout.contains("made 2 vectors"), "{}", out.stdout);
+    let out = run_with_settings(p, &settings, &["search", "refund", "--json"]);
+    let v = json(&out);
+    assert_eq!(v["hits"][0]["path"], "oxispec/notes/a.md", "{v}");
+    assert_eq!(v["hits"][0]["semantic"], true, "{v}");
+    // Without the user's settings, or with --no-vectors, only words are used.
+    let out = run(p, &["search", "refund", "--json"]);
+    assert_eq!(json(&out)["hits"].as_array().unwrap().len(), 0);
+    let out = run_with_settings(
+        p,
+        &settings,
+        &["search", "refund", "--no-vectors", "--json"],
+    );
+    assert_eq!(json(&out)["hits"].as_array().unwrap().len(), 0);
+}
+
+// verifies: REQ-SEARCH-0008.S4
+// verifies: REQ-SEARCH-0008.S5
+#[cfg(unix)]
+#[test]
+fn a_command_that_fails_keeps_the_search_by_words_working() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    assert_eq!(
+        run(p, &["init", "--preset", "standard", "--agents", "none"]).code,
+        0
+    );
+    fs::create_dir_all(p.join("oxispec/notes")).unwrap();
+    fs::write(
+        p.join("oxispec/notes/a.md"),
+        "# Payments\n\nThe money goes back.\n",
+    )
+    .unwrap();
+    let tools = tempfile::tempdir().unwrap();
+    let good = toy_embedder(tools.path(), false);
+    assert_eq!(run_with_settings(p, &good, &["index", "--vectors"]).code, 0);
+    let bad_dir = tempfile::tempdir().unwrap();
+    let bad = toy_embedder(bad_dir.path(), true);
+    // The vectors of the good embedder are not the bad one's: a search with the bad one has none.
+    let out = run_with_settings(p, &bad, &["index", "--vectors"]);
+    assert_ne!(out.code, 0, "{}", out.stdout);
+    assert!(out.stderr.contains("embedding command"), "{}", out.stderr);
+    // The same command name with a model that has vectors, failing at query time, warns.
+    let out = run_with_settings(p, &bad, &["search", "money", "--json"]);
+    assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
+    assert_eq!(
+        json(&out)["hits"][0]["path"],
+        "oxispec/notes/a.md",
+        "{}",
+        out.stdout
+    );
+    // A command in the project's own config is not read.
+    let config = p.join(".oxispec/config.yaml");
+    let mut text = fs::read_to_string(&config).unwrap();
+    text.push_str("embedding:\n  command: [\"/bin/true\"]\n");
+    fs::write(&config, text).unwrap();
+    // No command at all with `index --vectors` says what to set.
+    let out = run(p, &["index", "--vectors"]);
+    assert_ne!(out.code, 0);
+    assert!(
+        out.stderr.contains("no embedding command"),
         "{}",
         out.stderr
     );

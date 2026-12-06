@@ -63,6 +63,7 @@ pub mod debt;
 pub mod diff;
 pub mod documents;
 pub mod edit;
+pub mod embedding;
 pub mod entities;
 pub mod finding;
 pub mod formats;
@@ -94,6 +95,7 @@ pub mod suspect;
 pub mod symbol;
 pub mod testplan;
 pub mod trace;
+pub mod vectors;
 
 pub use check::check;
 pub use finding::{Finding, Severity};
