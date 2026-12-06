@@ -365,7 +365,7 @@ pub(crate) fn ignore_matcher(globs: &[String]) -> Result<ignore::gitignore::Giti
     builder.build().map_err(|e| e.to_string())
 }
 
-fn walk(root: &Path) -> Vec<(PathBuf, String)> {
+pub(crate) fn walk(root: &Path) -> Vec<(PathBuf, String)> {
     let skipped = ignored(
         &crate::config::load(root)
             .map(|c| c.ignore)

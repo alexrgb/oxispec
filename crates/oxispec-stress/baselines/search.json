@@ -1,5 +1,5 @@
 {
- "note": "Cells of `oxispec-stress search` for the search as of iteration 119. A change may find more, never less. Timings are not kept here: they depend on the machine.",
+ "note": "Cells of `oxispec-stress search` for the search as of iteration 121. A change may find more, never less. Timings are not kept here: they depend on the machine.",
  "sizes": {
   "100": {
    "cells": {
@@ -149,13 +149,13 @@
      "of": 1
     },
     "non-node/en": {
-     "first": 0,
-     "found": 0,
+     "first": 1,
+     "found": 1,
      "of": 1
     },
     "non-node/ru": {
-     "first": 0,
-     "found": 0,
+     "first": 1,
+     "found": 1,
      "of": 1
     },
     "sentence/de": {
@@ -424,13 +424,13 @@
      "of": 1
     },
     "non-node/en": {
-     "first": 0,
-     "found": 0,
+     "first": 1,
+     "found": 1,
      "of": 1
     },
     "non-node/ru": {
-     "first": 0,
-     "found": 0,
+     "first": 1,
+     "found": 1,
      "of": 1
     },
     "sentence/de": {
@@ -699,13 +699,13 @@
      "of": 1
     },
     "non-node/en": {
-     "first": 0,
-     "found": 0,
+     "first": 1,
+     "found": 1,
      "of": 1
     },
     "non-node/ru": {
-     "first": 0,
-     "found": 0,
+     "first": 1,
+     "found": 1,
      "of": 1
     },
     "sentence/de": {

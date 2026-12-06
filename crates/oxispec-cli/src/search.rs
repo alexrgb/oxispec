@@ -77,20 +77,32 @@ pub fn search_command(root: &Path, options: &SearchOptions) -> Result<()> {
         outln!("no matches");
     }
     for (product, hit) in &hits {
+        // A document that is not a node has no ID: it is named by its file.
+        let id = hit
+            .id
+            .clone()
+            .unwrap_or_else(|| hit.path.display().to_string());
         let name = if options.all_products && product != "." {
-            format!("{product}:{}", hit.id)
+            format!("{product}:{id}")
         } else {
-            hit.id.clone()
+            id
         };
         outln!(
             "{}  {}  {}  {}{}",
             name,
-            hit.ty,
+            hit.ty.as_deref().unwrap_or("document"),
             hit.status.as_deref().unwrap_or("-"),
             hit.title.as_deref().unwrap_or(""),
             if hit.partial { "  [partial]" } else { "" }
         );
-        outln!("  {}", hit.path.display());
+        let place = match hit.line {
+            Some(line) => format!("{}:{line}", hit.path.display()),
+            None => hit.path.display().to_string(),
+        };
+        match &hit.section {
+            Some(section) => outln!("  {place}  {section}"),
+            None => outln!("  {place}"),
+        }
         if let Some(snippet) = &hit.snippet {
             outln!("  {snippet}");
         }
