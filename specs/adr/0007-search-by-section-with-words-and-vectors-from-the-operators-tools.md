@@ -1,8 +1,10 @@
 ---
 id: ADR-0007
 type: adr
-status: proposed
+status: accepted
 date: 2026-12-05
+approved_by: alexrgb
+approved_on: 2026-12-06
 ---
 # ADR-0007: Search by section, with words and vectors from the operator's tools
 
@@ -56,7 +58,7 @@ Section 9 of the design already has vectors as an optional addition to BM25, wit
 
 ## Decision
 
-Proposed: option 3 for vectors, and both options for words. Search by words works without a model and without a network. Each layer below adds to the one before and can be left out.
+Option 3 for vectors, and both options for words. Search by words works without a model and without a network. Each layer below adds to the one before and can be left out.
 
 ### 1. The unit of search is a section
 
