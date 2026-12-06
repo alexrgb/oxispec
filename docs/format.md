@@ -217,6 +217,9 @@ ids:                        # optional: IDs of your own shape need no node, see 
 external:                   # optional: IDs of another system, with an optional link, see trace.md
   KAN: { pattern: 'KAN-[0-9]+', url: 'https://example.atlassian.net/browse/{id}' }
 ignore: ['docs/_templates/**', 'docs/drafts/*.md']   # optional: markdown files that are not read as nodes
+search:                     # optional: the languages of the documents, see search.md
+  document_languages: [en, de, ja]   # the first is the language of a file that says nothing else
+  paths: { 'docs/de/**': de, 'docs/ja/**': ja }   # the first glob that matches decides; `language:` in a front matter comes before
 sources:                    # optional: rows of tables are nodes, see trace.md
   - files: 'docs/*/test-cases.md'
     table: { id: 1, id_pattern: 'TC-[A-Z]+-[0-9]+', type: test-case, title: 2, links: { verifies: 3 } }

@@ -564,6 +564,7 @@ pub fn parse_file_text(path: &Path, text: &str) -> (Option<Node>, Vec<Finding>) 
         review: fm.review,
         title,
         front_title: fm.title,
+        front_language: fm.language,
         path: path.to_path_buf(),
         aliases: fm.aliases.map(OneOrMany::into_vec).unwrap_or_default(),
         links: fm

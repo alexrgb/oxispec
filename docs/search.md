@@ -14,7 +14,7 @@ oxispec search postgres --json -n 5
 - **Ranking** is BM25. An ID match counts most, then a title match, then the text.
 - **Titles.** The heading, the `title:` of the front matter and the names of requirements are searched as titles. A node with no heading is shown under its `title:`, or the name of its first requirement.
 - **Names from code.** `refundPayment` is found whole and by its parts (`refund payment`, `refund`); `HTTPServer` by `http server`. `snake_case` is split at the underscores.
-- **English stemming.** `sessions` finds `session`. Other languages match on whole words only.
+- **Languages.** `search:` in `.oxispec/config.yaml` says what the documents are written in. `document_languages` lists the codes (default `[en]`; the first is the language of a file that says nothing else). `paths` maps a glob to a language, the first match deciding, and `language: de` in the front matter of a file comes before it. A language the engine has a stemmer for (`ar da nl en fi fr de el hu it no pt ro ru es sv ta tr`) is matched by stems, so `Rückerstattung` finds `Rückerstattungen`; any other (`pl`) by whole words; `ja`, `zh` and `th`, written without spaces, by overlapping pairs of characters, so `営業日` finds `五営業日以内`, and a sentence is found when half of its pairs are in the text. A file's text is also matched as written, so a language that is not listed still finds its exact words. A query is read with the analyzers of every language listed. A one-character query in a script without spaces finds nothing. A change of `document_languages` or `paths` makes the index again at the next search.
 - **Filters.** `--type` and `--status` take exact values and ask for nodes, so a document that is not a node is not returned with them. Because the MCP server and `serve` pass the types a limited token may read, such a token never sees a document that is not a node. Results show the ID, type, status, title, file, section, line and a snippet with the matched words in `**`.
 - **Scope.** The working tree, as `check` sees it. Searching an old revision (`--at`) is not built yet.
 
@@ -37,14 +37,14 @@ The first line is dominated by parsing the files, which `check` pays too. Search
 
 ## Languages and kinds of query
 
-`oxispec-stress search` ([stress.md](stress.md#search-facts-in-several-languages-among-many-documents)) puts three facts in each of eight languages among generated documents and asks 145 queries. The table says how many of three queries (one for an ID, a title or a name) were found in the first five results, and in brackets how many in first place. The cells are the same at 100, 1,000, 10,000 and 50,000 documents.
+`oxispec-stress search` ([stress.md](stress.md#search-facts-in-several-languages-among-many-documents)) puts three facts in each of eight languages among generated documents and asks 145 queries. The table says how many of three queries (one for an ID, a title or a name) were found in the first five results, and in brackets how many in first place. The table is for 10,000 documents; the found counts are the same at every size, and a few first-place counts are one higher at 100 and 1,000 (a word inside Japanese text, a French sentence).
 
 | Kind of query | en | de | fr | es | ru | pl | ja | zh |
 |---|---|---|---|---|---|---|---|---|
-| Words of the text | 3 (0) | 3 (0) | 3 (0) | 3 (0) | 3 (0) | 3 (0) | 0 | 0 |
-| Other forms of the words | 3 (0) | 0 | 3 (0) | 3 (0) | 1 (0) | 0 | | |
-| A word inside running text | | | | | | | 0 | 0 |
-| A question as a sentence | 3 (3) | 3 (3) | 3 (1) | 3 (3) | 3 (2) | 3 (3) | 0 | 0 |
+| Words of the text | 3 (0) | 3 (0) | 3 (0) | 3 (0) | 3 (0) | 3 (0) | 3 (3) | 3 (3) |
+| Other forms of the words | 3 (0) | 3 (0) | 3 (0) | 3 (0) | 3 (0) | 0 | | |
+| A word inside running text | | | | | | | 3 (2) | 3 (3) |
+| A question as a sentence | 3 (3) | 3 (3) | 3 (1) | 3 (3) | 3 (2) | 3 (3) | 2 (2) | 1 (1) |
 | A synonym | 0 | 0 | 1 (0) | 0 | 0 | 0 | 0 | 0 |
 | A typo | 3 (0) | 3 (0) | 2 (0) | 3 (0) | 3 (0) | 3 (0) | | |
 | An English query for a text in another language | | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -53,19 +53,19 @@ The first line is dominated by parsing the files, which `check` pays too. Search
 | A name from code | 2 (2) | | | | | | | |
 | A document that is not a node | 1 (1) | | | | 1 (1) | | | |
 
-Also found: a fact deep in a long document, and a German sentence in an English document. In all, 74 of 145 are found and 25 are first, where before iteration 119 it was 35 and 6 (iteration 121 added the two documents that are not nodes).
+Also found: a fact deep in a long document, and a German sentence in an English document. In all, 94 of 145 are found and 39 are first at 10,000 documents (74 and 25 after iteration 121; the stress test now lists all eight languages in the config, as step 4 of ADR-0007 asks).
 
-Read the sentences and typos with care. They are found because some of their words are in the text: a sentence says `idle session`, and a typo misspells one word of three. That is a partial match, not an understanding of the question or a correction of the spelling. A synonym, a word in another language and a word inside Japanese or Chinese text still find nothing. Words of the text are found but never first, because the test has documents that repeat the words.
+Read the sentences and typos with care. They are found because some of their words are in the text: a sentence says `idle session`, and a typo misspells one word of three. That is a partial match, not an understanding of the question or a correction of the spelling. A synonym, a word in another language and a Polish word in another form still find nothing. Words of the text are found but never first, because the test has documents that repeat the words.
 
 | Documents | First search | Nothing changed | After editing 1% | Query, 95th percentile | Index | Peak memory |
 |---|---|---|---|---|---|---|
-| 100 | 0.10 s | 0.013 s | 0.085 s | 0.014 s | 0.2 MB | 27 MB |
-| 1,000 | 0.22 s | 0.082 s | 0.16 s | 0.083 s | 1.3 MB | 37 MB |
-| 10,000 | 0.81 s | 0.23 s | 0.26 s | 0.17 s | 11.2 MB | 127 MB |
-| 50,000 | 3.9 s | 0.54 s | 0.69 s | 0.60 s | 55.6 MB | 488 MB |
+| 100 | 0.11 s | 0.014 s | 0.08 s | 0.015 s | 0.3 MB | 29 MB |
+| 1,000 | 0.21 s | 0.075 s | 0.15 s | 0.075 s | 1.5 MB | 38 MB |
+| 10,000 | 1.07 s | 0.21 s | 0.23 s | 0.16 s | 12.8 MB | 129 MB |
+| 50,000 | 3.5 s | 0.49 s | 0.69 s | 0.60 s | 62.7 MB | 501 MB |
 
 One run on one macOS machine, release build; the documents are short. Times from one run to the next differ by tens of percent, so compare only runs made one after the other: the run before iteration 121 had a first search of 0.66 s at 10,000 documents and 3.2 s at 50,000, and an index of 9.1 and 44.6 MB: reading every document by section costs a little time and about a fifth more space. [ADR-0007](../specs/adr/0007-search-by-section-with-words-and-vectors-from-the-operators-tools.md) accepts a step only when no cell gets worse and, at 10,000 documents, a search with nothing changed and a query at the 95th percentile are under a second.
 
 ## Not built yet
 
-Vector and hybrid search, other languages' stemmers, search at a past revision, and filtering by access rules. Those come with the MCP server and the server mode. The `TextIndex` trait from the design is not extracted yet: there is one implementation, and the trait will be cut from it when a second one (Postgres or OpenSearch) is added.
+Vector and hybrid search, related words, `query_languages`, search at a past revision, and filtering by access rules. Those come with the MCP server and the server mode. The `TextIndex` trait from the design is not extracted yet: there is one implementation, and the trait will be cut from it when a second one (Postgres or OpenSearch) is added.

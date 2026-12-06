@@ -500,6 +500,15 @@ fn build(bin: &Path, root: &Path, size: usize) -> Result<Vec<Case>> {
         bail!("oxispec init: {}", String::from_utf8_lossy(&out.stderr));
     }
     let langs = languages();
+    // The documents are in eight languages: say so, as an operator would.
+    let config = root.join(".oxispec/config.yaml");
+    let mut text = fs::read_to_string(&config)?;
+    let codes: Vec<&str> = langs.iter().map(|l| l.code).collect();
+    text.push_str(&format!(
+        "search:\n  document_languages: [{}]\n",
+        codes.join(", ")
+    ));
+    fs::write(&config, text)?;
     let mut cases = Vec::new();
     let mut rng = Rng(0x5eed_1234_abcd_ef01);
     let mut written = 0;
@@ -507,7 +516,13 @@ fn build(bin: &Path, root: &Path, size: usize) -> Result<Vec<Case>> {
         let up = lang.code.to_uppercase();
         for (k, concept) in lang.concepts.iter().enumerate() {
             let id = format!("ADR-{up}-{:04}", k + 1);
-            adr(root, &id, "", &format!("Record {}", k + 1), concept.text)?;
+            adr(
+                root,
+                &id,
+                &format!("language: {}\n", lang.code),
+                &format!("Record {}", k + 1),
+                concept.text,
+            )?;
             written += 1;
             let want = format!("{id}.md");
             let form_kind = if lang.class == Class::NoSpaces {
@@ -629,7 +644,13 @@ fn build(bin: &Path, root: &Path, size: usize) -> Result<Vec<Case>> {
                     let after = filler_text(lang, &[], &mut rng);
                     format!("{before} {}. {after}", concept.exact)
                 };
-                adr(root, &id, "", &format!("Similar {j}"), &body)?;
+                adr(
+                    root,
+                    &id,
+                    &format!("language: {}\n", lang.code),
+                    &format!("Similar {j}"),
+                    &body,
+                )?;
                 similar += 1;
             }
         }
@@ -654,7 +675,7 @@ fn build(bin: &Path, root: &Path, size: usize) -> Result<Vec<Case>> {
         adr(
             root,
             &id,
-            "",
+            &format!("language: {}\n", lang.code),
             &format!("Note {n}"),
             &filler_text(lang, &noise, &mut rng),
         )?;

@@ -172,6 +172,106 @@ pub struct Config {
     /// or file) or by the prefix of an ID in the source. See `import::domain_for`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub domains: BTreeMap<String, String>,
+    /// What the documents are written in, for `search`. See `search`.
+    #[serde(default, skip_serializing_if = "SearchConfig::is_default")]
+    pub search: SearchConfig,
+}
+
+/// The languages the documents are written in. English is the default.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SearchConfig {
+    /// The languages of the documents, by code (`en`, `de`, `ja`). The first is the language of a
+    /// document that says nothing else.
+    #[serde(default = "default_document_languages")]
+    pub document_languages: Vec<String>,
+    /// The language of the documents that match a glob from the project folder, by glob. The
+    /// first glob that matches a file decides, so the order in the file is kept.
+    #[serde(default, skip_serializing_if = "Vec::is_empty", with = "in_order")]
+    pub paths: Vec<(String, String)>,
+}
+
+/// A map of the config file that keeps its order.
+mod in_order {
+    use serde::de::{MapAccess, Visitor};
+    use serde::ser::SerializeMap;
+    use serde::{Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(v: &[(String, String)], s: S) -> Result<S::Ok, S::Error> {
+        let mut map = s.serialize_map(Some(v.len()))?;
+        for (k, value) in v {
+            map.serialize_entry(k, value)?;
+        }
+        map.end()
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<(String, String)>, D::Error> {
+        struct Ordered;
+        impl<'de> Visitor<'de> for Ordered {
+            type Value = Vec<(String, String)>;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("a map from a glob to a language code")
+            }
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+                let mut out = Vec::new();
+                while let Some(entry) = map.next_entry::<String, String>()? {
+                    out.push(entry);
+                }
+                Ok(out)
+            }
+        }
+        d.deserialize_map(Ordered)
+    }
+}
+
+fn default_document_languages() -> Vec<String> {
+    vec!["en".to_string()]
+}
+
+impl Default for SearchConfig {
+    fn default() -> Self {
+        SearchConfig {
+            document_languages: default_document_languages(),
+            paths: Vec::new(),
+        }
+    }
+}
+
+impl SearchConfig {
+    fn is_default(&self) -> bool {
+        *self == SearchConfig::default()
+    }
+
+    /// Why the settings cannot be used, if they cannot.
+    pub fn check(&self) -> Result<(), String> {
+        if self.document_languages.is_empty() {
+            return Err("document_languages needs at least one language, such as `en`".into());
+        }
+        let known = |code: &str| {
+            (2..=3).contains(&code.len()) && code.chars().all(|c| c.is_ascii_lowercase())
+        };
+        let languages = self
+            .document_languages
+            .iter()
+            .chain(self.paths.iter().map(|(_, code)| code));
+        for code in languages {
+            if !known(code) {
+                return Err(format!(
+                    "`{code}` is not a language code; use two or three lowercase letters, such as `en`, `de` or `ja`"
+                ));
+            }
+        }
+        for (glob, code) in &self.paths {
+            if !self.document_languages.contains(code) {
+                return Err(format!(
+                    "paths: `{glob}: {code}` names a language that document_languages does not list"
+                ));
+            }
+        }
+        let globs: Vec<String> = self.paths.iter().map(|(g, _)| g.clone()).collect();
+        crate::index::ignore_matcher(&globs).map_err(|e| format!("paths: {e}"))?;
+        Ok(())
+    }
 }
 
 /// A standard and level from the built-in list, and rules of the project's own.
@@ -275,6 +375,7 @@ impl Config {
             ignore: Vec::new(),
             external: BTreeMap::new(),
             docs_dir: DEFAULT_DOCS_DIR.to_string(),
+            search: SearchConfig::default(),
         }
     }
 
@@ -329,6 +430,9 @@ fn parse_text(path: &Path, text: &str) -> Result<Config, Error> {
     // spec: REQ-FORMAT-0010
     if let Err(why) = crate::index::ignore_matcher(&config.ignore) {
         return Err(Error::Yaml(path.to_path_buf(), format!("ignore: {why}")));
+    }
+    if let Err(why) = config.search.check() {
+        return Err(Error::Yaml(path.to_path_buf(), format!("search: {why}")));
     }
     if let Err(why) = crate::sources::validate(&config.sources) {
         return Err(Error::Yaml(path.to_path_buf(), format!("sources: {why}")));
@@ -430,5 +534,42 @@ mod tests {
     fn an_unknown_scheme_is_an_error() {
         let e = parse_text(path(), "modules: [core]\nid_scheme: lucky\n").unwrap_err();
         assert!(matches!(e, Error::Yaml(..)), "{e}");
+    }
+
+    // verifies: REQ-SEARCH-0006.S4
+    #[test]
+    fn the_languages_of_the_documents_are_read_in_order_and_checked() {
+        let config = parse_text(
+            path(),
+            "modules: [core]\nsearch:\n  document_languages: [en, de]\n  paths:\n    'docs/de/**': de\n    'docs/**': en\n",
+        )
+        .unwrap();
+        assert_eq!(config.search.document_languages, ["en", "de"]);
+        assert_eq!(
+            config.search.paths[0].0, "docs/de/**",
+            "the order of the file is kept"
+        );
+        let err = parse_text(
+            path(),
+            "modules: [core]\nsearch:\n  paths:\n    'docs/de/**': de\n",
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("document_languages"), "{err}");
+        let err = parse_text(
+            path(),
+            "modules: [core]\nsearch:\n  document_languages: []\n",
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("search"), "{err}");
+        let err = parse_text(
+            path(),
+            "modules: [core]\nsearch:\n  document_languages: [German]\n",
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("German"), "{err}");
+        assert_eq!(
+            parse_text(path(), "modules: [core]\n").unwrap().search,
+            SearchConfig::default()
+        );
     }
 }
