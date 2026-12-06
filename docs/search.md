@@ -45,7 +45,7 @@ The first line is dominated by parsing the files, which `check` pays too. Search
 | Other forms of the words | 3 (0) | 3 (0) | 3 (0) | 3 (0) | 3 (0) | 0 | | |
 | A word inside running text | | | | | | | 3 (2) | 3 (3) |
 | A question as a sentence | 3 (3) | 3 (3) | 3 (1) | 3 (3) | 3 (2) | 3 (3) | 2 (2) | 1 (1) |
-| A synonym | 0 | 0 | 1 (0) | 0 | 0 | 0 | 0 | 0 |
+| A synonym | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | A typo | 3 (0) | 3 (0) | 2 (0) | 3 (0) | 3 (0) | 3 (0) | | |
 | An English query for a text in another language | | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | An ID | 1 (1) | | | | 1 (1) | | 1 (1) | |
@@ -53,7 +53,7 @@ The first line is dominated by parsing the files, which `check` pays too. Search
 | A name from code | 2 (2) | | | | | | | |
 | A document that is not a node | 1 (1) | | | | 1 (1) | | | |
 
-Also found: a fact deep in a long document, and a German sentence in an English document. In all, 94 of 145 are found and 39 are first at 10,000 documents (74 and 25 after iteration 121; the stress test now lists all eight languages in the config, as step 4 of ADR-0007 asks).
+Also found: a fact deep in a long document, and a German sentence in an English document. In all, 93 of 145 are found (94 on macOS: one French synonym shares a word with a text there and not on Linux, so the baseline does not count it) and 39 are first at 10,000 documents (74 and 25 after iteration 121; the stress test now lists all eight languages in the config, as step 4 of ADR-0007 asks).
 
 Read the sentences and typos with care. They are found because some of their words are in the text: a sentence says `idle session`, and a typo misspells one word of three. That is a partial match, not an understanding of the question or a correction of the spelling. A synonym, a word in another language and a Polish word in another form still find nothing. Words of the text are found but never first, because the test has documents that repeat the words.
 
