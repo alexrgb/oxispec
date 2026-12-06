@@ -259,7 +259,7 @@ oxispec release diff 2.2.0 2.3.0      # graph-aware, what changed between releas
 | Revision and graph store | `RevisionStore` | `files` (no database, graph built from git and cached in `.oxispec/cache`), `sqlite`, `postgres` |
 | Full-text search | `TextIndex` | `tantivy` (embedded, default), `postgres-fts`, `opensearch` |
 | Vector search | `VectorIndex` | `none`, `flat-file`, `sqlite-vec`, `lancedb`, `pgvector`, `qdrant`, `opensearch` |
-| Embeddings | `EmbeddingProvider` | Local ONNX (fastembed), Ollama, OpenAI, Voyage, Cohere, Google |
+| Embeddings | `EmbeddingProvider` | `command` first: a program the operator names in their own settings, which reads texts as JSON lines and writes vectors back. `oxispec-embed` is the one for Ollama and OpenAI-compatible APIs. Local ONNX (fastembed) and hosted providers built into oxispec (Voyage, Cohere, Google) are not planned for the first version. See [ADR-0007](../specs/adr/0007-search-by-section-with-words-and-vectors-from-the-operators-tools.md) |
 | Bundles and rendered sites | `BlobStore` | Filesystem, S3-compatible |
 | Audit log | `AuditSink` | File, Postgres, SIEM |
 
@@ -280,6 +280,7 @@ trait VectorIndex {
 3. **Filtered search quality decides the adapter.** ABAC means most queries are filtered. Prefer engines with native pre-filtering (Qdrant, OpenSearch, LanceDB). pgvector filters after the index scan, so recall can drop when a filter is very selective. Partitioning by project keeps filters loose, and its iterative scan option helps.
 4. **Changing the embedding model** means a reindex. The index records the model and dimensions and refuses queries from a mismatched model.
 5. **Hybrid search by default.** BM25 plus vector, merged with reciprocal rank fusion. Vectors are optional and the product works without them.
+6. **The embedding command is the user's, not the repository's.** It is read from the user's own settings and never from a file of the repository, so that searching a cloned project cannot run a program the project chose. Vectors are made by an explicit `oxispec index --vectors`; a search makes only the vector of the query. A project can ask its documents to be searched in several languages with related words kept in git; see ADR-0007.
 
 **Profiles**
 
@@ -304,7 +305,7 @@ storage:
   graph: files
   text: tantivy
   vectors: {adapter: none}            # or flat-file, lancedb, pgvector, qdrant
-  embeddings: {adapter: local-onnx, model: bge-small-en}
+  # embeddings are set in the user's own settings, not here (ADR-0007)
   blobs: fs
 ```
 

@@ -743,6 +743,41 @@ mod tests {
         assert!(ask("refund window")[0].score > 0.0);
     }
 
+    // verifies: REQ-SEARCH-0001.S6
+    #[test]
+    fn a_change_of_the_title_alone_is_indexed_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let page = |title: &str| {
+            format!("---\nid: ADR-0011\ntype: adr\ntitle: {title}\n---\n# Record\n\nSame text.\n")
+        };
+        write(root, "specs/a.md", &page("Harbour crane"));
+        let ask = |text: &str| {
+            let graph = Graph::load(root);
+            search(root, &graph, true, false, &query(text)).unwrap()
+        };
+        assert_eq!(ids(&ask("harbour").0), ["ADR-0011"]);
+        write(root, "specs/a.md", &page("Lighthouse"));
+        let (hits, stats) = ask("lighthouse");
+        assert_eq!(stats.updated, 1, "only the front matter changed");
+        assert_eq!(ids(&hits), ["ADR-0011"]);
+        assert!(ask("harbour").0.is_empty(), "the old title is gone");
+    }
+
+    // verifies: REQ-SEARCH-0001.S7
+    #[test]
+    fn a_name_with_digits_is_split_at_them() {
+        assert_eq!(name_parts("utf8Decoder").trim(), "utf 8 Decoder");
+        assert_eq!(name_parts("parseV2Header").trim(), "parse V 2 Header");
+        assert_eq!(name_parts("HTTPServer").trim(), "HTTP Server");
+        assert_eq!(name_parts("plain words only").trim(), "");
+        assert_eq!(
+            name_parts("snake_case_name").trim(),
+            "",
+            "split by the tokenizer"
+        );
+    }
+
     // verifies: REQ-SEARCH-0001.S7
     #[test]
     fn a_name_from_code_is_found_whole_and_by_its_parts() {
