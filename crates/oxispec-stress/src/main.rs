@@ -4,6 +4,7 @@
 mod generate;
 mod load;
 mod run;
+mod search;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -99,6 +100,22 @@ enum Command {
         /// Also write the results as JSON
         #[arg(long)]
         json: Option<PathBuf>,
+    },
+    /// Facts in several languages among many documents, asked in many ways at several sizes
+    Search {
+        /// Numbers of documents, separated by commas
+        #[arg(long, value_delimiter = ',', default_value = "100,1000,10000")]
+        sizes: Vec<usize>,
+        /// Write the figures as JSON
+        #[arg(long)]
+        json: Option<PathBuf>,
+        /// Fail when a kind of query in a language finds less than in this file, which is a
+        /// file written with --json
+        #[arg(long)]
+        baseline: Option<PathBuf>,
+        /// Do not fail when 10,000 documents are over the time limit
+        #[arg(long)]
+        no_budget: bool,
     },
     /// Many MCP clients at once, or many command line processes sharing one project
     Load {
@@ -263,6 +280,27 @@ fn main() -> Result<ExitCode> {
             }
             if over > 0 {
                 eprintln!("{over} commands failed or are over budget");
+                return Ok(ExitCode::from(1));
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Search {
+            sizes,
+            json,
+            baseline,
+            no_budget,
+        } => {
+            let problems = search::run_all(
+                &bin,
+                &search::Options {
+                    sizes,
+                    json,
+                    baseline,
+                    no_budget,
+                },
+            )?;
+            if problems > 0 {
+                eprintln!("{problems} problems");
                 return Ok(ExitCode::from(1));
             }
             Ok(ExitCode::SUCCESS)
