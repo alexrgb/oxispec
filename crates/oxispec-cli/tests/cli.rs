@@ -5392,6 +5392,43 @@ fn a_profile_shapes_new_and_check_enforces_it() {
     assert!(out.stdout.contains("\"E028\"") && out.stdout.contains("ADR-0001"));
 }
 
+// verifies: REQ-TYPES-0001.S3
+#[test]
+fn the_help_of_new_and_formats_list_name_every_known_type() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    project_with_light_adrs(p);
+
+    let help = run(p, &["new", "--help"]);
+    assert_eq!(help.code, 0, "{}", help.stderr);
+    for ty in oxispec_core::node::KNOWN_TYPES {
+        assert!(help.stdout.contains(ty), "`new --help` does not name {ty}");
+    }
+    assert!(help.stdout.contains("markdown file you write yourself"));
+
+    let list = run(p, &["formats", "list"]);
+    let bare = list
+        .stdout
+        .lines()
+        .find(|l| l.starts_with("Types with no profile"))
+        .unwrap_or_else(|| panic!("{}", list.stdout));
+    assert!(bare.contains("test-case"), "{bare}");
+    assert!(
+        !bare.contains("user-story"),
+        "a type with a profile: {bare}"
+    );
+
+    let json = run(p, &["formats", "list", "--json"]);
+    let value: serde_json::Value = serde_json::from_str(&json.stdout).unwrap();
+    let bare: Vec<_> = value["types_without_profile"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|t| t.as_str())
+        .collect();
+    assert!(bare.contains(&"test-case"), "{bare:?}");
+}
+
 // verifies: REQ-FORMAT-PROFILES-0001.S2
 #[test]
 fn formats_list_and_show_describe_the_profiles() {
