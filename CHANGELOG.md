@@ -4,6 +4,31 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.1.0-rc.14] - 2026-12-07
+
+### Added
+
+- **Search by section, in every document.** `oxispec search` finds sections of any markdown file in the project, nodes or not, and returns the best section of each file with its heading trail and a snippet. It finds parts of words and names from code by their parts (`refundPayment` by `refund payment`), and titles from the front matter.
+- **Documents in several languages.** `search:` in the config lists the languages of the documents (`document_languages`), the languages people search in (`query_languages`) and which files are in which (`paths`, or `language:` in a file's front matter). A language with a stemmer is matched by stems, Japanese, Chinese and Thai by pairs of characters.
+- **Related words.** `oxispec search-words list` shows the sections that have no related words in a language, or old ones, and `search-words add` keeps the translations, synonyms and word forms an agent wrote for them, in `.oxispec/search-words/`. Search finds a section by them at half the weight of its text. The skill `oxispec-write-search-words`.
+- **Vectors, if you set them up.** `oxispec index --vectors [--dry-run]` makes vectors of the sections with a command named in your own settings (`~/.config/oxispec/config.yaml`, `embedding:`), never in the project's. A search then adds the sections nearest in meaning, marked `[similar]`, and falls back to words when the command fails; `--no-vectors` leaves them out. The program `oxispec-embed` speaks the protocol for Ollama (`oxispec-embed ollama`) and for OpenAI's API or a service that speaks it (`oxispec-embed openai`, key from `OPENAI_API_KEY`), over http or https. The skill `oxispec-setup-vectors`.
+- `oxispec-stress search` measures search: what is found, the time to index and to answer, and the size of the index, from 100 to 50,000 documents.
+
+### Changed
+
+- The search index is made again the first time a search runs after the update.
+
+### Fixed
+
+- `coverage --require-pass` counts a user story, use case, business rule or statement only when its test passed, lists a failing one, and fails the gate `tests-passing` for it.
+- `diff` and `ci` read a past revision with the project's `ignore:` and `ids:`, so ignored files and allowed IDs are not shown as removed or fixed.
+- A range in a `verifies` or `implements` link (`US-A-0001..0003`) covers each ID in `coverage` and `trace`.
+- An `ignore:` entry that names a folder leaves out what is under it, and an entry that is not a glob is an error instead of dropping the whole list.
+- `check --changed` reports an unknown link kind (W004) when any node that uses it changed, not only the first one.
+- `diff` and `ci` do not report W004 or W031 as new and fixed at once when only the text that quotes other files changed.
+- `serde_json` is updated to 1.0.157 for RUSTSEC-2026-0649 and RUSTSEC-2026-0650.
+- A key that an `ids:` entry does not have (`nodes:` for `node:`) is an error with the line of the config, not a plain pattern.
+
 ## [0.1.0-rc.13] - 2026-12-05
 
 ### Fixed
