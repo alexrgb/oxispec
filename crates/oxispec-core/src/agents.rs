@@ -124,6 +124,12 @@ pub const SKILLS: &[Skill] = &[
         body: include_str!("../skills/write-search-words.md"),
     },
     Skill {
+        name: "oxispec-setup-vectors",
+        description: "Set up search by meaning: choose a local or external embedding model, write the person's own settings, and make the vectors with oxispec index --vectors. Use when asked to set up vector or semantic search, or when search misses sections that mean the same as the question.",
+        requires: &["core"],
+        body: include_str!("../skills/setup-vectors.md"),
+    },
+    Skill {
         name: "oxispec-write-adr",
         description: "Write an architecture decision record with its options, decision and consequences, and link it to what it explains. Use for a decision that is hard to reverse.",
         requires: &["adrs"],

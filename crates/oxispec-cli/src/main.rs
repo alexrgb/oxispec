@@ -511,6 +511,9 @@ enum Command {
         /// Delete the stored search index and build it again
         #[arg(long)]
         rebuild: bool,
+        /// Do not use vectors, even in a project that has them
+        #[arg(long)]
+        no_vectors: bool,
         /// Read this product of a monorepo (a folder below this project with a project of its own)
         #[arg(long)]
         product: Option<String>,
@@ -573,9 +576,17 @@ enum Command {
     },
     /// Build or refresh the local index in .oxispec/cache
     Index {
-        /// Delete the cache first, so every file is parsed again
+        /// Delete the cache first, so every file is parsed again (and, with --vectors, every
+        /// vector is made again)
         #[arg(long)]
         rebuild: bool,
+        /// Also make the vectors of the sections that have none or an old one, with the
+        /// embedding command of the user's settings. It sends their text to that command
+        #[arg(long)]
+        vectors: bool,
+        /// With --vectors: say how many sections would be sent, and send none
+        #[arg(long, requires = "vectors")]
+        dry_run: bool,
         #[arg(long)]
         json: bool,
     },
@@ -1872,6 +1883,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
             status,
             limit,
             rebuild,
+            no_vectors,
             product,
             all_products,
             json,
@@ -1884,6 +1896,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
                 status,
                 limit,
                 rebuild,
+                no_vectors,
                 json,
                 cache,
             };
@@ -2008,11 +2021,20 @@ fn run(cli: Cli) -> Result<ExitCode> {
             };
             check_command(&project_root(cli.root.as_deref())?, &options, cache)
         }
-        Command::Index { rebuild, json } => {
+        Command::Index {
+            rebuild,
+            vectors,
+            dry_run,
+            json,
+        } => {
             if !cache {
                 bail!("`index` builds the local index, so it cannot be used with --no-cache");
             }
-            index_command(&project_root(cli.root.as_deref())?, rebuild, json)?;
+            let root = project_root(cli.root.as_deref())?;
+            index_command(&root, rebuild, json)?;
+            if vectors {
+                search::vectors_command(&root, rebuild, dry_run, json)?;
+            }
             Ok(ExitCode::SUCCESS)
         }
         Command::SetStatus {

@@ -1,6 +1,6 @@
 name: publish-crates
 
-# Called by release.yml after the GitHub Release exists. It publishes the two
+# Called by release.yml after the GitHub Release exists. It publishes the three
 # crates to crates.io, the library first. A run that finds a version already
 # published skips it, so a failed release can be re-run.
 
@@ -24,7 +24,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
-      - name: Publish oxispec-core, then oxispec
+      - name: Publish oxispec-core, then oxispec and oxispec-embed
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
         run: |
@@ -39,7 +39,7 @@ jobs:
             curl -fsS -o /dev/null -H "User-Agent: oxispec-release (github.com/alexrgb/oxispec)" \
               "https://crates.io/api/v1/crates/$1/$version"
           }
-          for crate in oxispec-core oxispec; do
+          for crate in oxispec-core oxispec oxispec-embed; do
             if published "$crate"; then
               echo "$crate $version is already on crates.io"
               continue

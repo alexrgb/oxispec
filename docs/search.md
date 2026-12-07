@@ -33,6 +33,33 @@ oxispec search-words add words.json       # or read from the input
 
 The words are indexed with a weight of half the text's, in the analyzer of their language, and are never shown as the text of a section. When the text of a section changes, its words become `old`: they are still used, and `list` offers the section again. Missing or old words never fail `check`. A words file that is added or edited makes the next search read only the document it is for again.
 
+## Vectors
+
+Search by words does not find a section that says the same thing in other words, or in another language, unless an agent wrote related words for it. Vectors are the other way: a model turns each section and the query into a list of numbers, and the sections near the query are added to the results. They are optional, off until set up, and made only when asked for.
+
+```yaml
+# your own settings, not the project's: ~/.config/oxispec/config.yaml (%APPDATA%\oxispec\config.yaml on Windows)
+embedding:
+  command: [oxispec-embed, ollama]   # a program and its arguments, run without a shell
+  model: bge-m3                      # passed to the command in OXISPEC_MODEL
+  min_similarity: 0.5                # optional: a section found only by its vector needs at least this cosine
+```
+
+```bash
+oxispec index --vectors --dry-run    # how many sections would be sent, and how many characters; sends none
+oxispec index --vectors              # make the vectors that are missing or old
+oxispec search "how long do refunds take"
+```
+
+- **The command is the user's.** It is read only from the user's own file (or the file named by `OXISPEC_USER_CONFIG`), never from `.oxispec/config.yaml`, so a repository cannot make oxispec run a program or send its text anywhere. `oxispec` itself speaks to no model and links no model code.
+- **The protocol** is open: the command reads one JSON line `{"id", "kind", "text"}` for each text on its input (`kind` is `section` or `query`) and writes one line `{"id", "vector"}` for each. Any program in any language works. `oxispec-embed ollama` is one, released with oxispec: it asks a model served by [Ollama](https://ollama.com) (`OLLAMA_HOST`, default `http://localhost:11434`). It needs no interpreter.
+- **Made on request.** `index --vectors` says how many sections it will send, then sends them 256 at a time and keeps what it made after each batch, so a run that stops loses nothing. It makes only the sections that are new or changed, drops those that are gone, and makes everything again when the command or the model changes (`--rebuild` forces it). A search never makes vectors of the documents; it makes the vector of the query, and only in a project that has vectors made by the command now set. If the command fails, the search warns and returns the results by words.
+- **Merged by rank.** The files nearest the query and the results by words are merged by reciprocal rank fusion. A file in both lists goes up; one that only its vector found is added, marked `[similar]` in the text and `"semantic": true` in JSON. `--type` and `--status` apply to it. `--no-vectors` leaves vectors out of one search. A model that spreads widely returns something for every query: `min_similarity` cuts those, and has no default because models differ.
+- **Where they are.** `.oxispec/cache/vectors`: a list of the sections and a flat file of numbers, which is read in full for each query. At 10,000 documents with 256 numbers each that is 24 MB and a few milliseconds; a model of 1,024 numbers is four times that.
+- **Not decided here.** Whether vectors find what the words and related words do not depends on the model and the project, and the stress test has no model, so it measures cost only ([stress.md](stress.md)). Try it on a real project with a real model before relying on it.
+
+The skill `oxispec-setup-vectors` has an agent ask whether the model is local or external, say that an external service receives the text of the documents and wait for a yes, write the settings, try them and run the indexing.
+
 ## The index
 
 The index is derived, and can be deleted at any time. It lives in `.oxispec/cache/search`, next to the [local index](format.md#local-index), and is brought up to date on every search: a node whose ID, type, status, title, owner or text changed is indexed again, a document that is not a node is indexed again when its size or its time of change differs, a removed file is dropped, and nothing else is read. `--rebuild` starts over. A damaged index, or one written by a different tantivy version, is rebuilt without asking. With `--no-cache` the index is built in memory for that one search and nothing is written.
@@ -85,4 +112,4 @@ One run on one macOS machine, release build; the documents are short. Times from
 
 ## Not built yet
 
-Vector and hybrid search, related words, `query_languages`, search at a past revision, and filtering by access rules. Those come with the MCP server and the server mode. The `TextIndex` trait from the design is not extracted yet: there is one implementation, and the trait will be cut from it when a second one (Postgres or OpenSearch) is added.
+Other stores for vectors than a flat file, a second program for hosted services (`oxispec-embed openai`), search at a past revision, and filtering by access rules. Those come with the MCP server and the server mode. The `TextIndex` trait from the design is not extracted yet: there is one implementation, and the trait will be cut from it when a second one (Postgres or OpenSearch) is added.

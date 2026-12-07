@@ -1,0 +1,22 @@
+[package]
+name = "oxispec-embed"
+description = "Makes the vectors for OxiSpec search: reads JSON lines of texts, asks a model, writes JSON lines of vectors"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+
+[[bin]]
+name = "oxispec-embed"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = { workspace = true }
+
+[dev-dependencies]
+tiny_http = { workspace = true }

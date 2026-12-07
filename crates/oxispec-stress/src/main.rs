@@ -116,7 +116,13 @@ enum Command {
         /// Do not fail when 10,000 documents are over the time limit
         #[arg(long)]
         no_budget: bool,
+        /// Also make vectors with a stand-in embedder (no model) and time a search with them
+        #[arg(long)]
+        vectors: bool,
     },
+    /// The embedding command of `search --vectors`: JSON lines in, JSON lines of vectors out
+    #[command(hide = true)]
+    Embed,
     /// Many MCP clients at once, or many command line processes sharing one project
     Load {
         #[arg(long)]
@@ -289,6 +295,7 @@ fn main() -> Result<ExitCode> {
             json,
             baseline,
             no_budget,
+            vectors,
         } => {
             let problems = search::run_all(
                 &bin,
@@ -297,12 +304,17 @@ fn main() -> Result<ExitCode> {
                     json,
                     baseline,
                     no_budget,
+                    vectors,
                 },
             )?;
             if problems > 0 {
                 eprintln!("{problems} problems");
                 return Ok(ExitCode::from(1));
             }
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Embed => {
+            search::embed_stdio()?;
             Ok(ExitCode::SUCCESS)
         }
         Command::Load {

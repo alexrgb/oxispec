@@ -47,6 +47,7 @@ A command over its budget (seconds and megabytes, per preset, in `crates/oxispec
 ./target/release/oxispec-stress search                                  # 100, 1,000 and 10,000 documents
 ./target/release/oxispec-stress search --sizes 100,50000 --json search.json
 ./target/release/oxispec-stress search --baseline crates/oxispec-stress/baselines/search.json
+./target/release/oxispec-stress search --vectors                          # also make vectors with a stand-in that has no model, and time a search with them
 ```
 
 It writes a project of the given number of documents, three facts in each of eight languages (English, German, French, Spanish, Russian, Polish, Japanese, Chinese) among generated documents, and asks 145 queries: the words of the text, other forms of them, a word inside running text, a question as a sentence, a synonym, a typo, an English query for a text in another language, an ID, the title in front matter, a name from code (`refundPayment`), a fact deep in a long document, a document that is not a node, and a German sentence inside an English document. Some generated documents repeat the words of a query, so that the answer does not always rank first.

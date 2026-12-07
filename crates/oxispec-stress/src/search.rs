@@ -828,7 +828,7 @@ fn median(mut v: Vec<f64>) -> f64 {
 }
 
 /// The figures of one size.
-fn measure(bin: &Path, size: usize, scratch: &Path) -> Result<Value> {
+fn measure(bin: &Path, size: usize, scratch: &Path, vectors: bool) -> Result<Value> {
     let root = scratch.join(format!("p{size}"));
     let _ = fs::remove_dir_all(&root);
     let cases = build(bin, &root, size)?;
@@ -885,8 +885,14 @@ fn measure(bin: &Path, size: usize, scratch: &Path) -> Result<Value> {
     let index = dir_mb(&root.join(".oxispec/cache/search"));
     let found: usize = cells.values().map(|c| c.1).sum();
     let first_place: usize = cells.values().map(|c| c.2).sum();
+    let with_vectors = if vectors {
+        Some(measure_vectors(bin, &root, &cases, scratch)?)
+    } else {
+        None
+    };
     let _ = fs::remove_dir_all(&root);
     Ok(json!({
+        "vectors": with_vectors,
         "documents": size,
         "queries": cases.len(),
         "found": found,
@@ -899,6 +905,89 @@ fn measure(bin: &Path, size: usize, scratch: &Path) -> Result<Value> {
         "peak_mb": if peak > 0.0 { json!(peak) } else { Value::Null },
         "cells": cells.iter().map(|(k, c)| (k.clone(), json!({"of": c.0, "found": c.1, "first": c.2}))).collect::<serde_json::Map<_, _>>(),
     }))
+}
+
+const NO_SETTINGS: &str = "/no/such/oxispec-settings.yaml";
+
+/// With vectors made by the embedder of `embed`: how long they take to make, how much room they
+/// take, and what a search costs and finds when they are there. The embedder is a stand-in with no
+/// model, so what it finds says nothing about a model; the costs are the point.
+fn measure_vectors(bin: &Path, root: &Path, cases: &[Case], scratch: &Path) -> Result<Value> {
+    let settings = scratch.join("user-settings.yaml");
+    fs::write(
+        &settings,
+        format!(
+            "embedding:\n  command: [\"{}\", \"embed\"]\n  model: hashed\n",
+            std::env::current_exe()?.display()
+        ),
+    )?;
+    // SAFETY: nothing else runs yet that reads the environment.
+    unsafe { std::env::set_var("OXISPEC_USER_CONFIG", &settings) };
+    let result = (|| -> Result<Value> {
+        let made = run::timed(bin, root, &["index".into(), "--vectors".into()])?;
+        if made.code != 0 {
+            bail!("index --vectors failed: {}", made.stderr);
+        }
+        let again = run::timed(bin, root, &["index".into(), "--vectors".into()])?;
+        let unchanged = median(
+            (0..5)
+                .map(|_| time_only(bin, root, "idle session").map(|t| t.wall.as_secs_f64()))
+                .collect::<Result<_>>()?,
+        );
+        let mut times = Vec::new();
+        let mut found = 0;
+        for case in cases {
+            let (wall, v) = ask(bin, root, &case.query, limit_of(case.kind))?;
+            times.push(wall.as_secs_f64());
+            found += usize::from(v["hits"].as_array().is_some_and(|h| {
+                h.iter()
+                    .any(|x| x["path"].as_str().is_some_and(|p| p.contains(&case.want)))
+            }));
+        }
+        times.sort_by(|a, b| a.total_cmp(b));
+        Ok(json!({
+            "make_s": made.wall.as_secs_f64(),
+            "nothing_to_make_s": again.wall.as_secs_f64(),
+            "store_mb": dir_mb(&root.join(".oxispec/cache/vectors")),
+            "unchanged_s": unchanged,
+            "query_p95_s": times[(times.len() as f64 * 0.95) as usize],
+            "found": found,
+        }))
+    })();
+    unsafe { std::env::set_var("OXISPEC_USER_CONFIG", NO_SETTINGS) };
+    result
+}
+
+/// The embedding command of the test, `oxispec-stress embed`: a vector of hashed trigrams of
+/// characters for each line of input, with no model.
+pub fn embed_stdio() -> Result<()> {
+    use std::io::{BufRead, Write};
+    let stdout = std::io::stdout();
+    let mut out = stdout.lock();
+    for line in std::io::stdin().lock().lines() {
+        let line = line?;
+        if line.trim().is_empty() {
+            continue;
+        }
+        let v: Value = serde_json::from_str(&line)?;
+        let text: Vec<char> = v["text"]
+            .as_str()
+            .unwrap_or("")
+            .to_lowercase()
+            .chars()
+            .collect();
+        let mut vector = vec![0f32; 256];
+        for w in text.windows(3) {
+            let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+            for c in w {
+                h ^= *c as u64;
+                h = h.wrapping_mul(0x0100_0000_01b3);
+            }
+            vector[(h % 256) as usize] += 1.0;
+        }
+        writeln!(out, "{}", json!({"id": v["id"], "vector": vector}))?;
+    }
+    Ok(())
 }
 
 fn print(report: &Value) {
@@ -917,6 +1006,16 @@ fn print(report: &Value) {
             .as_f64()
             .map_or("-".to_string(), |m| format!("{m:.0}")),
     );
+    if let Some(v) = report["vectors"].as_object() {
+        println!(
+            "with vectors (no model, hashed trigrams): made in {:.1} s, {:.1} MB, nothing changed {:.3} s, query p95 {:.3} s, found {}",
+            v["make_s"].as_f64().unwrap_or(0.0),
+            v["store_mb"].as_f64().unwrap_or(0.0),
+            v["unchanged_s"].as_f64().unwrap_or(0.0),
+            v["query_p95_s"].as_f64().unwrap_or(0.0),
+            v["found"]
+        );
+    }
     let cells = report["cells"].as_object().cloned().unwrap_or_default();
     let mut kinds: Vec<&str> = cells.keys().filter_map(|k| k.split('/').next()).collect();
     kinds.dedup();
@@ -968,11 +1067,16 @@ pub struct Options {
     pub json: Option<PathBuf>,
     pub baseline: Option<PathBuf>,
     pub no_budget: bool,
+    /// Also make vectors with a stand-in embedder and measure what a search costs with them.
+    pub vectors: bool,
 }
 
 /// Runs the test. Returns the number of problems found.
 pub fn run_all(bin: &Path, opts: &Options) -> Result<usize> {
     let scratch = tempfile::tempdir()?;
+    // The settings of whoever runs the test are not read.
+    // SAFETY: nothing else runs yet that reads the environment.
+    unsafe { std::env::set_var("OXISPEC_USER_CONFIG", NO_SETTINGS) };
     let baseline: Option<Value> = match &opts.baseline {
         Some(p) => Some(serde_json::from_str(&fs::read_to_string(p)?)?),
         None => None,
@@ -980,7 +1084,7 @@ pub fn run_all(bin: &Path, opts: &Options) -> Result<usize> {
     let mut reports = Vec::new();
     let mut problems = Vec::new();
     for &size in &opts.sizes {
-        let report = measure(bin, size, scratch.path())?;
+        let report = measure(bin, size, scratch.path(), opts.vectors)?;
         print(&report);
         if let Some(b) = &baseline {
             problems.extend(worse(&report, b));
@@ -992,6 +1096,12 @@ pub fn run_all(bin: &Path, opts: &Options) -> Result<usize> {
                 let v = report[key].as_f64().unwrap_or(0.0);
                 if v >= 1.0 {
                     problems.push(format!("10000 documents, {key} is {v:.2} s, over 1 s"));
+                }
+                let v = report["vectors"][key].as_f64().unwrap_or(0.0);
+                if v >= 1.0 {
+                    problems.push(format!(
+                        "10000 documents with vectors, {key} is {v:.2} s, over 1 s"
+                    ));
                 }
             }
         }

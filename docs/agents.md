@@ -15,6 +15,7 @@ Skills tell an AI coding agent how to work with the specs: how to look things up
 | `oxispec-verify` | specs | `check`, `coverage`, test results and suspect links, in order |
 | `oxispec-sync-code` | tests | Deciding which side is right for a suspect link, then confirming |
 | `oxispec-write-search-words` | core | Related words for search: translations, synonyms and word forms, and asking again with other words |
+| `oxispec-setup-vectors` | core | Search by meaning: choosing a model, the person's own settings, `index --vectors` |
 | `oxispec-write-adr` | adrs | A decision record with the options that were rejected |
 | `oxispec-write-prd` | specs | A PRD as nodes: interviews the person, shows a draft, then writes the `prd` node and the requirements that refine it |
 | `oxispec-write-api` | specs | An API as requirements titled as calls, the OpenAPI skeleton made from them, and the comparison with a real file |

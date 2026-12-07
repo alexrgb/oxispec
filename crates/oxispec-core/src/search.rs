@@ -87,6 +87,9 @@ pub struct Hit {
     /// every node that has all of them.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub partial: bool,
+    /// Found by the meaning of the query, with vectors, and not by its words.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub semantic: bool,
 }
 
 /// How much of the index had to be redone for this search.
@@ -445,6 +448,70 @@ fn name_parts(text: &str) -> String {
     out
 }
 
+/// What is shown as the title: the heading, else the `title:`, else the first requirement; for a
+/// document that is not a node, its first heading, else its file name.
+fn shown_title(node: Option<&Node>, parts: &[Section], path: &str) -> Option<String> {
+    match node {
+        Some(n) => n
+            .title
+            .clone()
+            .or_else(|| n.front_title.clone())
+            .or_else(|| n.requirements.first().map(|r| r.name.clone())),
+        None => parts
+            .iter()
+            .find_map(|s| s.trail.first().filter(|t| !t.is_empty()).cloned())
+            .or_else(|| {
+                Path::new(path)
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().to_string())
+            }),
+    }
+}
+
+/// A section of a searched file, with what a result needs to show it.
+#[derive(Debug, Clone)]
+pub struct SectionRecord {
+    pub path: String,
+    pub id: Option<String>,
+    pub ty: Option<String>,
+    pub status: Option<String>,
+    pub title: Option<String>,
+    pub section: String,
+    pub part: usize,
+    pub line: usize,
+    /// The hash of the text, as in [`words::hash`].
+    pub hash: String,
+    pub text: String,
+}
+
+/// Every section of every searched file: the nodes and the documents beside them.
+pub fn all_sections(root: &Path, graph: &Graph) -> Vec<SectionRecord> {
+    let nodes: std::collections::HashMap<String, &Node> =
+        graph.nodes.iter().map(|n| (key(n), n)).collect();
+    let mut out = Vec::new();
+    for path in searched_files(root, graph) {
+        let (body, first_line, _) = read_body(root, &path);
+        let node = nodes.get(&path).copied();
+        let parts = sections(&body, first_line);
+        let title = shown_title(node, &parts, &path);
+        for section in parts {
+            out.push(SectionRecord {
+                path: path.clone(),
+                id: node.map(|n| n.id.clone()),
+                ty: node.map(|n| n.ty.clone()),
+                status: node.and_then(|n| n.status.clone()),
+                title: title.clone(),
+                section: section.trail.join(" > "),
+                part: section.part,
+                line: section.line,
+                hash: words::hash(&section.text),
+                text: section.text,
+            });
+        }
+    }
+    out
+}
+
 /// Indexes one file, a section at a time. `node` is the node the file is, if it is one.
 fn add(
     writer: &IndexWriter,
@@ -466,21 +533,7 @@ fn add(
     let parts_of_file = sections(&body, first_line);
     // What is shown as the title: the heading, else the `title:`, else the first requirement;
     // for a document that is not a node, its first heading, else its file name.
-    let shown = match node {
-        Some(n) => n
-            .title
-            .clone()
-            .or_else(|| n.front_title.clone())
-            .or_else(|| n.requirements.first().map(|r| r.name.clone())),
-        None => parts_of_file
-            .iter()
-            .find_map(|s| s.trail.first().filter(|t| !t.is_empty()).cloned())
-            .or_else(|| {
-                Path::new(path)
-                    .file_stem()
-                    .map(|s| s.to_string_lossy().to_string())
-            }),
-    };
+    let shown = shown_title(node, &parts_of_file, path);
     let mut names: Vec<&str> = Vec::new();
     if let Some(n) = node {
         names.extend(n.requirements.iter().map(|r| r.name.as_str()));
@@ -821,6 +874,7 @@ fn live_lock() -> std::sync::MutexGuard<'static, Option<Live>> {
 // spec: REQ-SEARCH-0005
 // spec: REQ-SEARCH-0006
 // spec: REQ-SEARCH-0007
+// spec: REQ-SEARCH-0008
 /// Searches the nodes of `graph`. With `persist` the index is kept under
 /// `.oxispec/cache/search` and updated in place, otherwise it is built in
 /// memory for this one search. `rebuild` throws a stored index away first.
@@ -1037,6 +1091,7 @@ fn find(
                 score,
                 snippet,
                 partial: false,
+                semantic: false,
             });
             if hits.len() >= limit {
                 break;
