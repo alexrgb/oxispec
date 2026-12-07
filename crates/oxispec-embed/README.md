@@ -10,5 +10,8 @@ embedding:
 ```
 
 - `oxispec-embed ollama` asks a model served by [Ollama](https://ollama.com) (`OLLAMA_HOST`, default `http://localhost:11434`). The model is `OXISPEC_MODEL`, which oxispec sets from `embedding.model`.
+- `oxispec-embed openai` asks OpenAI's `/embeddings` API, or any service that speaks it (`OPENAI_BASE_URL`, default `https://api.openai.com/v1`). The key is `OPENAI_API_KEY`, read from the environment of the command and never from a settings file.
+
+Both speak http and https (rustls, with the web's root certificates built in).
 
 Any other program that speaks the same lines works in its place, in any language. See the OxiSpec documentation, `docs/search.md`.
