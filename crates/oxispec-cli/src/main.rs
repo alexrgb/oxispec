@@ -160,6 +160,7 @@ enum Command {
         action: Option<ModulesAction>,
     },
     /// Create a node from a template
+    #[command(after_help = new_after_help())]
     New {
         /// Override the project's ID scheme for this node
         #[arg(long, global = true, value_enum)]
@@ -1195,6 +1196,17 @@ enum ReleaseAction {
 
 // spec: REQ-PROJECT-0003
 // spec: REQ-ROBUSTNESS-0001
+/// What `new --help` says after its commands: every type oxispec knows, and how to write a node
+/// of one that has no command here.
+fn new_after_help() -> String {
+    format!(
+        "A node of any other type is a markdown file you write yourself, with `id` and `type` in its front matter, \
+         and links under `links:`. `oxispec formats list` shows the sections each type expects, and `check` reads it \
+         like any other node.\n\nNode types oxispec knows: {}.",
+        oxispec_core::node::KNOWN_TYPES.join(", ")
+    )
+}
+
 fn main() -> ExitCode {
     // `oxispec ... | head` closes our output early. `outln!` panics on that, and the
     // panic message is noise: stop quietly, as other command line tools do.

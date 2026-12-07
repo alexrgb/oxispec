@@ -18,6 +18,12 @@ pub fn list(root: &Path, json: bool) -> Result<()> {
     let cfg = config::load(root)?;
     let (profiles, problems) = formats::available(&cfg);
     let chosen = |p: &Profile| cfg.formats.get(&p.ty) == Some(&p.name);
+    // Types oxispec knows that no profile describes: a node of one may have any sections.
+    let bare: Vec<&str> = oxispec_core::node::KNOWN_TYPES
+        .iter()
+        .copied()
+        .filter(|ty| !profiles.iter().any(|p| p.ty == *ty))
+        .collect();
     if json {
         let items: Vec<_> = profiles.iter().map(|p| describe(p, chosen(p))).collect();
         let problems: Vec<_> = problems.iter().map(|p| p.message.clone()).collect();
@@ -26,6 +32,7 @@ pub fn list(root: &Path, json: bool) -> Result<()> {
             serde_json::to_string_pretty(&json!({
                 "schema_version": OUTPUT_SCHEMA_VERSION,
                 "profiles": items,
+                "types_without_profile": bare,
                 "problems": problems,
             }))?
         );
@@ -39,6 +46,12 @@ pub fn list(root: &Path, json: bool) -> Result<()> {
             if p.builtin { "built-in" } else { "project" },
             p.description,
             if chosen(p) { "  (in use)" } else { "" }
+        );
+    }
+    if !bare.is_empty() {
+        outln!(
+            "\nTypes with no profile, whose sections are not checked (their own checks still apply): {}.",
+            bare.join(", ")
         );
     }
     for problem in &problems {
