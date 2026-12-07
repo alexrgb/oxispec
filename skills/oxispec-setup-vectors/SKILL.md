@@ -3,7 +3,7 @@ name: oxispec-setup-vectors
 description: "Set up search by meaning: choose a local or external embedding model, write the person's own settings, and make the vectors with oxispec index --vectors. Use when asked to set up vector or semantic search, or when search misses sections that mean the same as the question."
 metadata:
   generated-by: oxispec
-  content-hash: "039225960311ea7c"
+  content-hash: "571ee90d8d6a343b"
 ---
 
 # Set up search by meaning
@@ -27,6 +27,8 @@ Ask the person two things, and do nothing until they answer:
      command: [oxispec-embed, ollama]
      model: bge-m3
    ```
+
+   For an external service that speaks OpenAI's API, use `command: [oxispec-embed, openai]` and its model name (`text-embedding-3-small`). The person puts `OPENAI_API_KEY` in the environment oxispec runs in (and `OPENAI_BASE_URL` for a service other than OpenAI); you do not.
 
    `command` is a program and its arguments, run without a shell. `oxispec-embed` comes with oxispec; any program that reads `{"id", "kind", "text"}` lines and writes `{"id", "vector"}` lines works. Never put the command in the project's config: it is not read there, so that a repository cannot make oxispec run a program.
 3. Try it on what the project has: `oxispec index --vectors --dry-run` says how many sections would be sent and how many characters, and sends none.

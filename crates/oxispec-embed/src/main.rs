@@ -54,6 +54,44 @@ impl Backend for Ollama {
     }
 }
 
+/// A model served by OpenAI, or by anything that speaks its `/embeddings` API.
+struct OpenAi {
+    base: String,
+    model: String,
+    key: String,
+}
+
+impl Backend for OpenAi {
+    fn embed(&self, texts: &[String]) -> Result<Vec<Vec<f64>>, String> {
+        let body = serde_json::json!({"model": self.model, "input": texts}).to_string();
+        let headers = [("Authorization".to_string(), format!("Bearer {}", self.key))];
+        let answer = http::post_json(&format!("{}/embeddings", self.base), &headers, &body)?;
+        let value: serde_json::Value = serde_json::from_str(&answer)
+            .map_err(|e| format!("the service did not answer with JSON: {e}"))?;
+        let rows = value["data"].as_array().ok_or("the answer has no `data`")?;
+        // Each row carries its `index`: put them back in the order of the texts.
+        let mut vectors: Vec<Vec<f64>> = vec![Vec::new(); texts.len()];
+        for (at, row) in rows.iter().enumerate() {
+            let i = row["index"].as_u64().map(|i| i as usize).unwrap_or(at);
+            let vector: Vec<f64> = row["embedding"]
+                .as_array()
+                .map(|a| a.iter().filter_map(|x| x.as_f64()).collect())
+                .unwrap_or_default();
+            if i < vectors.len() {
+                vectors[i] = vector;
+            }
+        }
+        if rows.len() != texts.len() || vectors.iter().any(|v| v.is_empty()) {
+            return Err(format!(
+                "the service gave {} vectors for {} texts",
+                rows.len(),
+                texts.len()
+            ));
+        }
+        Ok(vectors)
+    }
+}
+
 /// Reads the lines, asks the backend a batch at a time and writes the answers.
 fn run(backend: &dyn Backend, input: impl BufRead, mut output: impl Write) -> Result<(), String> {
     let mut batch: Vec<(String, String)> = Vec::new();
@@ -113,8 +151,24 @@ fn backend(name: &str) -> Result<Box<dyn Backend>, String> {
             };
             Ok(Box::new(Ollama { base, model }))
         }
+        "openai" => {
+            // The key is read from the environment, never from a settings file.
+            let key = std::env::var("OPENAI_API_KEY")
+                .ok()
+                .filter(|k| !k.is_empty())
+                .ok_or("OPENAI_API_KEY is not set in the environment of the command")?;
+            let base = std::env::var("OPENAI_BASE_URL")
+                .ok()
+                .filter(|b| !b.is_empty())
+                .unwrap_or_else(|| "https://api.openai.com/v1".to_string());
+            Ok(Box::new(OpenAi {
+                base: base.trim_end_matches('/').to_string(),
+                model,
+                key,
+            }))
+        }
         other => Err(format!(
-            "`{other}` is not a backend of oxispec-embed (ollama)"
+            "`{other}` is not a backend of oxispec-embed (ollama, openai)"
         )),
     }
 }
@@ -131,7 +185,7 @@ fn main() -> ExitCode {
         }),
         _ => {
             println!(
-                "usage: oxispec-embed ollama\n\nReads JSON lines {{\"id\", \"kind\", \"text\"}} and writes {{\"id\", \"vector\"}}. The model is OXISPEC_MODEL; Ollama is at OLLAMA_HOST (default http://localhost:11434)."
+                "usage: oxispec-embed ollama|openai\n\nReads JSON lines {{\"id\", \"kind\", \"text\"}} and writes {{\"id\", \"vector\"}}. The model is OXISPEC_MODEL; Ollama is at OLLAMA_HOST (default http://localhost:11434). OpenAI needs OPENAI_API_KEY in the environment and uses OPENAI_BASE_URL (default https://api.openai.com/v1)."
             );
             return ExitCode::SUCCESS;
         }
@@ -217,6 +271,50 @@ mod tests {
             .embed(&["a".into(), "b".into(), "c".into()])
             .unwrap_err();
         assert!(err.contains("1 vectors for 3 texts"), "{err}");
+        handle.join().unwrap();
+    }
+
+    #[test]
+    fn openai_sends_the_key_and_puts_rows_back_in_order() {
+        let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let port = server.server_addr().to_ip().unwrap().port();
+        let handle = std::thread::spawn(move || {
+            let mut request = server.recv().unwrap();
+            assert_eq!(request.url(), "/v1/embeddings");
+            let auth = request
+                .headers()
+                .iter()
+                .find(|h| h.field.equiv("Authorization"))
+                .map(|h| h.value.to_string());
+            assert_eq!(auth.as_deref(), Some("Bearer secret"));
+            let mut body = String::new();
+            request.as_reader().read_to_string(&mut body).unwrap();
+            let sent: serde_json::Value = serde_json::from_str(&body).unwrap();
+            assert_eq!(sent["model"], "m");
+            let rows = serde_json::json!({"data": [
+                {"index": 1, "embedding": [0.0, 1.0]},
+                {"index": 0, "embedding": [1.0, 0.0]}
+            ]});
+            request
+                .respond(tiny_http::Response::from_string(rows.to_string()))
+                .unwrap();
+            let request = server.recv().unwrap();
+            request
+                .respond(
+                    tiny_http::Response::from_string("{\"error\":{\"message\":\"bad key\"}}")
+                        .with_status_code(401),
+                )
+                .unwrap();
+        });
+        let openai = OpenAi {
+            base: format!("http://127.0.0.1:{port}/v1"),
+            model: "m".into(),
+            key: "secret".into(),
+        };
+        let got = openai.embed(&["a".into(), "b".into()]).unwrap();
+        assert_eq!(got, vec![vec![1.0, 0.0], vec![0.0, 1.0]]);
+        let err = openai.embed(&["a".into()]).unwrap_err();
+        assert!(err.contains("401") && err.contains("bad key"), "{err}");
         handle.join().unwrap();
     }
 }

@@ -16,6 +16,8 @@ allow = [
   "Zlib",
   "ISC",
   "CC0-1.0",
+  # webpki-roots: the root certificates oxispec-embed trusts for https.
+  "CDLA-Permissive-2.0",
 ]
 confidence-threshold = 0.9
 

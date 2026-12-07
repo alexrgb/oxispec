@@ -17,6 +17,7 @@ path = "src/main.rs"
 
 [dependencies]
 serde_json = { workspace = true }
+ureq = { workspace = true }
 
 [dev-dependencies]
 tiny_http = { workspace = true }
