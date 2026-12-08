@@ -26,3 +26,7 @@ The system SHALL write the documents of a project (requirements, decisions, chan
 #### Scenario: A folder that already has documents {#S5}
 - **WHEN** a project is initialized with `--docs-dir` naming a folder that already holds files
 - **THEN** `init` makes no folders inside it and says so, and a later `new` makes the folder it needs
+
+#### Scenario: A folder with only hidden files {#S6}
+- **WHEN** the documents folder holds only files that a file manager leaves, such as `.DS_Store`, `Thumbs.db` or `desktop.ini`
+- **THEN** `init` takes the folder as empty and makes the folders for the modules in it

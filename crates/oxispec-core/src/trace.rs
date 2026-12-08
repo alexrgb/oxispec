@@ -70,9 +70,13 @@ pub struct Scan {
 
 /// A word that is an ID in the sense of a trace anchor: it parses as an ID
 /// and starts with capital letters, as `REQ`, `ADR` and `CHG` do. Prose such
-/// as `spec: see-above` is not an anchor.
-fn trace_id(word: &str) -> Option<&str> {
+/// as `spec: see-above` is not an anchor. An ID of one segment that matches a
+/// pattern of `ids:` (`T06`) is one too.
+fn trace_id<'a>(word: &'a str, languages: &Languages) -> Option<&'a str> {
     let word = word.trim_matches(|c: char| !c.is_ascii_alphanumeric());
+    if languages.is_project_id(word) {
+        return Some(word);
+    }
     let parsed = id::parse(word)?;
     let first = parsed.base.split('-').next()?;
     first
@@ -83,13 +87,13 @@ fn trace_id(word: &str) -> Option<&str> {
 
 /// IDs at the start of `rest`, separated by commas or spaces, until the
 /// first word that is not one.
-fn leading_ids(rest: &str) -> Vec<&str> {
+fn leading_ids<'a>(rest: &'a str, languages: &Languages) -> Vec<&'a str> {
     let mut found = Vec::new();
     for word in rest.split(|c: char| c == ',' || c.is_whitespace()) {
         if word.is_empty() {
             continue;
         }
-        match trace_id(word) {
+        match trace_id(word, languages) {
             Some(id) => found.push(id),
             None => break,
         }
@@ -214,7 +218,7 @@ pub fn scan_text_with(path: &Path, text: &str, languages: &Languages) -> Vec<Ann
                     }
                 };
                 if counts {
-                    for target in leading_ids(&line[from..]) {
+                    for target in leading_ids(&line[from..], languages) {
                         add(target, *kind);
                     }
                 }
@@ -241,7 +245,7 @@ pub fn scan_text_with(path: &Path, text: &str, languages: &Languages) -> Vec<Ann
             rest = &rest[open + 1..];
             let Some(close) = rest.find(']') else { break };
             let inside = &rest[..close];
-            let ids = leading_ids(inside);
+            let ids = leading_ids(inside, languages);
             let whole = inside.split(',').filter(|p| !p.trim().is_empty()).count();
             if !skip
                 && !ids.is_empty()

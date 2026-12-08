@@ -2302,8 +2302,17 @@ fn init(dir: &Path, opts: &InitOptions) -> Result<()> {
     fs::write(dir.join(".oxispec/.gitignore"), "cache/\n")?;
     // A documents folder that already holds something is left as it is: `new`
     // and the imports make the folder they need. // spec: REQ-PROJECT-0004
-    let has_documents =
-        fs::read_dir(dir.join(&cfg.docs_dir)).is_ok_and(|mut entries| entries.next().is_some());
+    // Hidden files and the files a file manager leaves (`.DS_Store`,
+    // `Thumbs.db`, `desktop.ini`) are not documents.
+    let has_documents = fs::read_dir(dir.join(&cfg.docs_dir)).is_ok_and(|mut entries| {
+        entries.any(|e| {
+            e.is_ok_and(|e| {
+                let name = e.file_name();
+                let name = name.to_string_lossy();
+                !name.starts_with('.') && name != "Thumbs.db" && name != "desktop.ini"
+            })
+        })
+    });
     if !has_documents {
         ensure_module_dirs(dir, &cfg)?;
     }
