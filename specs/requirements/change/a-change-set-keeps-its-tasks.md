@@ -17,7 +17,7 @@ The system SHALL read the checkboxes under the `## Tasks` heading of a change se
 
 #### Scenario: A task names what does not exist {#S3}
 - **WHEN** a task names a requirement that is not in the graph, or a scenario its requirement does not have
-- **THEN** `check` warns (W027), while a word that only looks like an ID of another kind of node (`TC-POST-040` where no such node exists) is left alone
+- **THEN** `check` warns (W027), while a word that only looks like an ID of another kind of node (`TC-POST-040` where no such node exists) is left alone, and so is a name for a family of IDs (`TC-CAL` where `TC-CAL-0001` exists, or `REQ-BILLING` with no number)
 
 #### Scenario: Merged with tasks open {#S4}
 - **WHEN** a change set is `merged` and some of its tasks are not ticked
