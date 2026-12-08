@@ -391,7 +391,8 @@ fn change_set(node: &Node, out: &mut Vec<Finding>) {
 
 /// A task that names an ID which does not exist, and a merged change set with tasks still open.
 /// A word such as `TC-POST-040` is only an ID that is missing when nodes of that kind exist: the
-/// first part of the ID (`REQ`) is used by some node.
+/// first part of the ID (`REQ`) is used by some node. A word that names a family of IDs rather than
+/// one (`TC-CAL` where `TC-CAL-0001` exists, or one whose last part has no digit) is not an ID.
 // spec: REQ-CHANGE-0005
 fn tasks(graph: &Graph, node: &Node, out: &mut Vec<Finding>) {
     let kinds: std::collections::HashSet<&str> = graph
@@ -399,11 +400,21 @@ fn tasks(graph: &Graph, node: &Node, out: &mut Vec<Finding>) {
         .iter()
         .filter_map(|n| n.id.split('-').next())
         .collect();
+    let family = |target: &str| {
+        let last = target.rsplit('-').next().unwrap_or("");
+        !last.chars().any(|c| c.is_ascii_digit())
+            || graph.nodes.iter().any(|n| {
+                n.id.strip_prefix(target)
+                    .is_some_and(|r| r.starts_with('-'))
+            })
+    };
     for task in &node.tasks {
         for target in &task.refs {
             let kind = id::base_of(target).split('-').next().unwrap_or("");
             let why = match resolve_link(graph, target) {
-                LinkResolution::MissingNode if kinds.contains(kind) => "does not exist".to_string(),
+                LinkResolution::MissingNode if kinds.contains(kind) && !family(target) => {
+                    "does not exist".to_string()
+                }
                 LinkResolution::MissingScenario(anchor) => {
                     format!("has no scenario with anchor {{#{anchor}}}")
                 }
@@ -945,6 +956,9 @@ mod tests {
         assert_eq!(run("- [ ] 1.1 Do REQ-A-0001.S9\n"), vec!["W027"]);
         // No node of this kind exists, so it is only a word that looks like an ID.
         assert!(run("- [ ] 1.1 Plan TC-POST-040\n").is_empty());
+        // A family of IDs, not one: the first part of existing IDs, or a word with no number.
+        assert!(run("- [ ] 1.1 Fill the REQ-A table\n").is_empty());
+        assert!(run("- [ ] 1.1 Review REQ-BILLING cases\n").is_empty());
     }
 
     // verifies: REQ-CHANGE-0005.S4
