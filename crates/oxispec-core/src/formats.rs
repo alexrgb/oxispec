@@ -9,6 +9,8 @@
 //! E028 a required section is missing
 //! E029 a required front matter field is missing or empty
 //! E030 the status is missing or not one of the profile's statuses
+//! W032 the status of a node of a type declared under `types:` is missing or not listed
+//! W033 a node of a declared type has no field that the type lists
 //! E031 the config names a profile that does not exist or is not valid
 //! W011 a decision is marked superseded, but nothing supersedes it
 //! W012 a decision is superseded by another, but is still marked live
@@ -547,11 +549,106 @@ fn invalid(name: &str, custom: &CustomProfile, taken: &[Profile]) -> Option<Stri
     None
 }
 
+// spec: REQ-TYPES-0003
+/// The valid entries of `types:`. A name is lowercase letters, digits and hyphens, starting with
+/// a letter, and is not a built-in type; a field is one a profile can require.
+fn declared_types(
+    config: &Config,
+    problems: &mut Vec<Finding>,
+) -> BTreeMap<String, config::DeclaredType> {
+    let mut out = BTreeMap::new();
+    for (name, declared) in &config.types {
+        let shape = name.chars().next().is_some_and(|c| c.is_ascii_lowercase())
+            && name
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+        let why = if !shape {
+            Some("needs a name of lowercase letters, digits and `-`, starting with a letter".into())
+        } else if crate::node::KNOWN_TYPES.contains(&name.as_str()) {
+            Some("is a built-in type; give it a profile under `profiles:` instead".into())
+        } else if declared.statuses.iter().any(|s| s.trim().is_empty()) {
+            Some("has an empty status".to_string())
+        } else {
+            declared
+                .fields
+                .iter()
+                .find(|f| !FIELDS.contains(&f.as_str()))
+                .map(|f| {
+                    format!(
+                        "lists the field `{f}`; the fields are {}",
+                        FIELDS.join(", ")
+                    )
+                })
+        };
+        match why {
+            Some(why) => problems.push(
+                Finding::error("E031", format!("type `{name}` {why}"))
+                    .at(Path::new(CONFIG_PATH), None),
+            ),
+            None => {
+                out.insert(name.clone(), declared.clone());
+            }
+        }
+    }
+    out
+}
+
+/// Statuses and fields of the nodes of the types the project declares: warnings, since the
+/// project wrote the list and a node may be ahead of it.
+fn declared_check(graph: &Graph, out: &mut Vec<Finding>) {
+    let declared = graph.formats.declared();
+    if declared.is_empty() {
+        return;
+    }
+    for node in graph.nodes.iter() {
+        let Some(ty) = declared.get(&node.ty) else {
+            continue;
+        };
+        let at = |f: Finding| f.at(&node.path, Some(1)).node(&node.id);
+        if !ty.statuses.is_empty() {
+            let known = ty.statuses.join(", ");
+            match node.status.as_deref() {
+                Some(s) if ty.statuses.iter().any(|k| k == s) => {}
+                Some(s) => out.push(at(Finding::warning(
+                    "W032",
+                    format!(
+                        "{} status {s:?} is not one of {known} (`types:` in the config)",
+                        node.ty
+                    ),
+                ))),
+                None => out.push(at(Finding::warning(
+                    "W032",
+                    format!(
+                        "{} has no `status`; `types:` in the config allows {known}",
+                        node.ty
+                    ),
+                ))),
+            }
+        }
+        for name in &ty.fields {
+            if name == "status" && !ty.statuses.is_empty() {
+                continue;
+            }
+            if field(node, name).is_none_or(|v| v.trim().is_empty()) {
+                out.push(at(Finding::warning(
+                    "W033",
+                    format!(
+                        "{} has no `{name}`, which `types:` in the config expects",
+                        node.ty
+                    ),
+                )));
+            }
+        }
+    }
+}
+
 /// The profile chosen for each node type, and what was wrong in the config.
 #[derive(Debug, Default)]
 pub struct Formats {
     chosen: BTreeMap<String, Profile>,
     problems: Vec<Finding>,
+    /// The types the project declares under `types:`, the valid ones.
+    declared: BTreeMap<String, config::DeclaredType>,
 }
 
 impl Formats {
@@ -595,7 +692,35 @@ impl Formats {
                 }
             }
         }
-        Formats { chosen, problems }
+        let declared = declared_types(config, &mut problems);
+        Formats {
+            chosen,
+            problems,
+            declared,
+        }
+    }
+
+    /// Only the types of `types:`, with no profiles: for a revision, which is read with the
+    /// types the project has now, as with `ids:`, so that an unchanged project does not look
+    /// changed.
+    pub fn types_only(config: &Config) -> Formats {
+        let mut problems = Vec::new();
+        let declared = declared_types(config, &mut problems);
+        Formats {
+            chosen: BTreeMap::new(),
+            problems,
+            declared,
+        }
+    }
+
+    /// Whether the project declares this type under `types:`.
+    pub fn is_declared(&self, ty: &str) -> bool {
+        self.declared.contains_key(ty)
+    }
+
+    /// The types the project declares, by name.
+    pub fn declared(&self) -> &BTreeMap<String, config::DeclaredType> {
+        &self.declared
     }
 
     /// The profiles of the project at `root`. A config that cannot be read
@@ -753,6 +878,7 @@ fn field<'a>(node: &'a Node, name: &str) -> Option<&'a str> {
 pub fn check(graph: &Graph) -> Vec<Finding> {
     let formats = &graph.formats;
     let mut out = formats.problems.clone();
+    declared_check(graph, &mut out);
     if formats.chosen.is_empty() {
         return out;
     }

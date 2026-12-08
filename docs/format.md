@@ -217,6 +217,8 @@ ids:                        # optional: IDs of your own shape need no node, see 
 external:                   # optional: IDs of another system, with an optional link, see trace.md
   KAN: { pattern: 'KAN-[0-9]+', url: 'https://example.atlassian.net/browse/{id}' }
 ignore: ['docs/_templates/**', 'docs/drafts/*.md']   # optional: markdown files that are not read as nodes
+types:                      # optional: node types of the project's own, see profiles.md
+  customer-journey: { description: The steps a customer takes, statuses: [draft, mapped], fields: [owner] }
 search:                     # optional: the languages of the documents, see search.md
   document_languages: [en, de, ja]   # the first is the language of a file that says nothing else
   query_languages: [es]              # other languages people search in, see search.md
@@ -345,6 +347,8 @@ Codes are stable. A code is never reused.
 | W029 | warning | The requirements of one domain are in more than one folder |
 | W030 | warning | A row of a table that `sources:` reads has no ID, so it is not a node |
 | W031 | warning | Frontmatter has an `id` but no `type`, so the file is not a node. Add `type:`, or list the file under `ignore:`. When the project's other IDs with the same first part all have one type, the message names it |
+| W032 | warning | A node of a type declared under `types:` has no `status`, or one that the type's `statuses` does not list |
+| W033 | warning | A node of a type declared under `types:` has no field that the type's `fields` lists |
 | I001 | info | A link to another project is not checked. Shown with `--verbose`. A link `product:ID` to a project of the same workspace is checked, see [getting started](guide/getting-started.md#a-platform-and-the-products-that-depend-on-it). |
 | I002 | info | A claim says nothing that another claim does not already say. Shown with `--verbose`. |
 

@@ -60,6 +60,22 @@ profiles:
 
 The name is letters, digits, `-` and `_`, and cannot be the name of a built-in profile.
 
+## Types of your own
+
+A kind of document that no built-in type fits can be declared under `types:`. A node of a declared type is known, so `check` gives it no W001:
+
+```yaml
+types:
+  customer-journey:
+    description: The steps a customer takes to reach a goal
+    statuses: [draft, mapped]   # optional; empty means any
+    fields: [owner]             # optional; from the fields a profile can require
+```
+
+A node of a declared type with no status, or one the list does not have, is a warning (W032), and so is a node without a listed field (W033). They are warnings and not errors because the project wrote the list, and a node may be ahead of it. A type that needs its sections checked, or errors instead of warnings, gets a profile under `profiles:` with that `type`, chosen under `formats:`, as any built-in type does.
+
+The name is lowercase letters, digits and `-`, starting with a letter, and is not a built-in type (`oxispec new --help` lists them); a built-in type is described with a profile instead. An entry that breaks a rule is E031. A compliance rule may be for a declared type, and `formats list` lists them. `diff`, `ci` and `--at` read an old revision with the types the project has now.
+
 ## Built-in profiles
 
 | Name | Type | What it is |
@@ -213,7 +229,9 @@ The `oxispec-import-specs` skill walks an agent through this: it proposes, asks 
 | E028 | A section the profile requires is missing. |
 | E029 | A front matter field the profile requires is missing or empty. |
 | E030 | The status is missing or not one the profile allows. |
-| E031 | The config names a profile that does not exist, is for another type, or is not valid. The finding points at `.oxispec/config.yaml`. |
+| E031 | The config names a profile that does not exist, is for another type, or is not valid, or declares a type under `types:` that is not valid. The finding points at `.oxispec/config.yaml`. |
+| W032 | A node of a type declared under `types:` has no status, or one the type does not list. |
+| W033 | A node of a type declared under `types:` has no field that the type lists. |
 
 A node made by `new` from a profile with required fields starts with those fields empty, so `check` reports them until someone fills them in. That is on purpose: the template shows what has to be decided.
 

@@ -152,6 +152,9 @@ pub struct Config {
     /// Profiles this project defines, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub profiles: BTreeMap<String, CustomProfile>,
+    /// Node types this project declares, by name. See [`DeclaredType`].
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub types: BTreeMap<String, DeclaredType>,
     /// How tech debt is judged. See `debt`.
     #[serde(default, skip_serializing_if = "DebtConfig::is_default")]
     pub debt: DebtConfig,
@@ -293,12 +296,33 @@ pub struct ComplianceConfig {
     pub level: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rules: Vec<crate::compliance::Rule>,
+    /// The names under `types:`, copied here when the config is read, so that
+    /// a rule may be for a type the project declares.
+    #[serde(skip)]
+    pub declared_types: Vec<String>,
 }
 
 impl ComplianceConfig {
     fn is_default(&self) -> bool {
-        *self == ComplianceConfig::default()
+        self.standard.is_none() && self.level.is_none() && self.rules.is_empty()
     }
+}
+
+// spec: REQ-TYPES-0003
+/// A node type the project declares under `types:` (ADR-0006). A node of it is
+/// not an unknown type; its statuses and fields, when listed, are warnings.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeclaredType {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub description: String,
+    /// The statuses a node of the type may have. Empty: any.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub statuses: Vec<String>,
+    /// Front matter fields a node of the type is expected to have, from the
+    /// fields a profile can require.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fields: Vec<String>,
 }
 
 /// Settings for tech debt items.
@@ -377,6 +401,7 @@ impl Config {
             formats: BTreeMap::new(),
             documents: Vec::new(),
             profiles: BTreeMap::new(),
+            types: BTreeMap::new(),
             debt: DebtConfig::default(),
             compliance: ComplianceConfig::default(),
             domains: BTreeMap::new(),
@@ -455,6 +480,7 @@ fn parse_text(path: &Path, text: &str) -> Result<Config, Error> {
         .values()
         .map(|p| p.pattern().to_string())
         .collect();
+    config.compliance.declared_types = config.types.keys().cloned().collect();
     Ok(config)
 }
 

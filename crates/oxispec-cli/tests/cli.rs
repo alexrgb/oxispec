@@ -9901,6 +9901,119 @@ fn an_annotation_in_code_may_name_a_one_segment_id() {
     assert!(out.stdout.contains("src/a.rs:3"), "{}", out.stdout);
 }
 
+const JOURNEY: &str =
+    "---\nid: CJ-SHOP-0001\ntype: customer-journey\nstatus: wip\n---\n# CJ-SHOP-0001: Buy a gift\n";
+const JOURNEY_TYPE: &str = "types:\n  customer-journey:\n    description: The steps a customer takes\n    statuses: [draft, mapped]\n    fields: [owner]\n";
+
+fn journey_project(p: &Path) -> String {
+    assert_eq!(run(p, &["init", "--preset", "standard"]).code, 0);
+    fs::create_dir_all(p.join("oxispec/journeys")).unwrap();
+    fs::write(p.join("oxispec/journeys/j1.md"), JOURNEY).unwrap();
+    fs::read_to_string(p.join(".oxispec/config.yaml")).unwrap()
+}
+
+// verifies: REQ-TYPES-0003.S1
+// verifies: REQ-TYPES-0003.S2
+#[test]
+fn a_declared_type_is_known_and_its_statuses_and_fields_warn() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    let before = journey_project(p);
+    let out = run(p, &["check"]);
+    assert!(out.stdout.contains("W001"), "{}", out.stdout);
+    fs::write(
+        p.join(".oxispec/config.yaml"),
+        format!("{before}{JOURNEY_TYPE}"),
+    )
+    .unwrap();
+    let out = run(p, &["check"]);
+    assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
+    assert!(!out.stdout.contains("W001"), "{}", out.stdout);
+    assert!(out.stdout.contains("W032"), "{}", out.stdout);
+    assert!(out.stdout.contains("W033"), "{}", out.stdout);
+    fs::write(
+        p.join("oxispec/journeys/j1.md"),
+        JOURNEY.replace("status: wip", "status: mapped\nowner: ana"),
+    )
+    .unwrap();
+    let out = run(p, &["check"]);
+    assert!(
+        out.stdout.contains("0 errors, 0 warnings"),
+        "{}",
+        out.stdout
+    );
+}
+
+// verifies: REQ-TYPES-0003.S3
+#[test]
+fn a_declared_type_that_is_not_valid_is_an_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    let before = journey_project(p);
+    fs::write(
+        p.join(".oxispec/config.yaml"),
+        format!("{before}types:\n  Bad_Name: {{}}\n  epic: {{}}\n"),
+    )
+    .unwrap();
+    let out = run(p, &["check"]);
+    assert_eq!(out.code, 1, "{}", out.stdout);
+    assert!(out.stdout.contains("type `Bad_Name`"), "{}", out.stdout);
+    assert!(
+        out.stdout.contains("type `epic` is a built-in type"),
+        "{}",
+        out.stdout
+    );
+}
+
+// verifies: REQ-TYPES-0003.S4
+#[test]
+fn a_rule_and_formats_list_may_name_a_declared_type() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    let before = journey_project(p);
+    let rule = "compliance:\n  rules:\n    - id: journeys-signed\n      type: customer-journey\n      signoff: true\n";
+    fs::write(p.join(".oxispec/config.yaml"), format!("{before}{rule}")).unwrap();
+    let out = run(p, &["check"]);
+    assert!(out.stdout.contains("unknown type"), "{}", out.stdout);
+    fs::write(
+        p.join(".oxispec/config.yaml"),
+        format!("{before}{rule}{JOURNEY_TYPE}"),
+    )
+    .unwrap();
+    let out = run(p, &["check"]);
+    assert!(!out.stdout.contains("unknown type"), "{}", out.stdout);
+    let out = run(p, &["formats", "list"]);
+    assert!(
+        out.stdout.contains(
+            "customer-journey   The steps a customer takes (statuses: draft, mapped; fields: owner)"
+        ),
+        "{}",
+        out.stdout
+    );
+    let out = run(p, &["formats", "list", "--json"]);
+    let v: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
+    assert_eq!(v["declared_types"][0]["type"], "customer-journey");
+}
+
+// verifies: REQ-TYPES-0003.S5
+#[test]
+fn a_revision_is_read_with_the_declared_types_of_now() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    git(p, &["init", "-q"]);
+    let before = journey_project(p);
+    fs::write(
+        p.join(".oxispec/config.yaml"),
+        format!("{before}{JOURNEY_TYPE}"),
+    )
+    .unwrap();
+    git(p, &["add", "-A"]);
+    git(p, &["commit", "-qm", "init"]);
+    let out = run(p, &["diff", "HEAD"]);
+    assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
+    assert!(out.stdout.contains("0 new, 0 fixed"), "{}", out.stdout);
+}
+
 // verifies: REQ-TRACE-0002.S4
 #[test]
 fn coverage_knows_the_status_of_a_story_without_requirements() {

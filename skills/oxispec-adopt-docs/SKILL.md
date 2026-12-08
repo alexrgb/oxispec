@@ -3,7 +3,7 @@ name: oxispec-adopt-docs
 description: "Make the documents a team already wrote (stories, test cases, ADRs, rules, questions) into OxiSpec nodes with explicit links, deciding with the person what each kind is and what each column means, and reporting what the documents get wrong. Use when a project has documents with IDs of its own and no nodes."
 metadata:
   generated-by: oxispec
-  content-hash: "2532185dd3b6547a"
+  content-hash: "48c32a6f508dfcbb"
 ---
 
 # Adopt a project's own documents
@@ -28,7 +28,7 @@ Use this when a project has documents with IDs of its own (`US-CAT-001`, `TC-CAT
    - Many items in one file (stories as headings, test cases as rows) become one small node file each, in a folder of its own such as `docs/_nodes/<kind>/<ID>.md`. A stub has the front matter (`id`, `type`, a `title` when the item has one, a `source` pointing at the document, a few plain fields from other cells, `links:`), a `# ID: title` line, a section under the heading of the type's profile with the item's own sentence (`## Rule`, `## Question`), and a `Source:` link to the line of the document.
    - A table of items with no ID of their own (a glossary) stays plain. Never build an ID from a title.
    - Prose with no IDs (vision, runbooks, notes) stays a plain document.
-   - Use the types oxispec knows (`oxispec formats list`, and `format.md`). If none fits, say so to the person and report a gap; do not force a fit.
+   - Use the types oxispec knows (`oxispec formats list`, and `format.md`). If none fits, do not force a fit: ask the person whether to declare a type of the project's own under `types:` in the config (`profiles.md`), with the statuses the documents use, and report it.
    - A file with an `id` that is not a node (a template, a draft) goes under `ignore:` in the config. So does a note that no type fits, and then it is reported as a gap. That is the only use of `ignore:` for a document with content. After any `ignore:`, compare the node counts in `oxispec status` with step 3.
    Ask the person what the words in their documents mean as links: does `related` mean `relates-to`, `Traces` mean `satisfies`, `Covers` mean `verifies`, a story's "Use cases" line `refines`, `Mitigations` `mitigated-by`? What do entries of another kind in such a cell (questions, epics, test cases) mean? Write the answers down as rules.
 5. **Configure.** `ids:` is a map from a name to a pattern. Use it only for shapes the project owns that are not an ID of oxispec's usual form, as narrow as possible (`T[0-9]{2}`, not `T.*`). A plain pattern makes any string of that shape a known reference, so a typo in it is no longer a dangling link. When every item of the shape is a node you write, give the entry the longer form, `T: { pattern: 'T[0-9]{2}', node: true }`: the shape is a valid ID and a link to one with no node is still `E002`. `external:` names the keys of a tracker (`KAN-[0-9]+`, with an optional `url:`); a link to one is not checked and you write none unless the person asks. `ignore:` lists templates and drafts as globs.

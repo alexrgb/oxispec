@@ -289,7 +289,7 @@ fn plain_graph_at(root: &Path, revision: &Revision) -> Result<(Graph, bool)> {
         .collect();
     // The rows and sections that `sources:` reads, found in the same files. The settings are the
     // ones the project has now, since the config of the revision may not have them yet. The same
-    // goes for `ignore:`, `ids:` and `external:`: read otherwise than the working tree, an
+    // goes for `ignore:`, `ids:`, `external:` and `types:`: read otherwise than the working tree, an
     // unchanged project would look changed.
     // spec: REQ-FORMAT-0010
     // spec: REQ-IDS-0004
@@ -301,6 +301,11 @@ fn plain_graph_at(root: &Path, revision: &Revision) -> Result<(Graph, bool)> {
     let refs = config
         .as_ref()
         .and_then(|c| oxispec_core::refs::Refs::new(&c.ids, &c.external).ok())
+        .unwrap_or_default();
+    // spec: REQ-TYPES-0003
+    let types = config
+        .as_ref()
+        .map(oxispec_core::formats::Formats::types_only)
         .unwrap_or_default();
     let skipped = oxispec_core::index::ignored(&config.map(|c| c.ignore).unwrap_or_default());
     let sourced = if sources.is_empty() {
@@ -331,7 +336,7 @@ fn plain_graph_at(root: &Path, revision: &Revision) -> Result<(Graph, bool)> {
         Some((nodes, findings)) => graph.with_sourced(nodes, findings),
         None => graph,
     };
-    Ok((graph.with_refs(refs), configured))
+    Ok((graph.with_refs(refs).with_formats(types), configured))
 }
 
 /// The newest `limit` commits that changed a file, following it across renames.
