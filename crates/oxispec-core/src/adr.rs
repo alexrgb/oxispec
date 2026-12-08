@@ -263,10 +263,20 @@ struct Foreign {
     edges: Vec<Edge>,
     /// `Key: value` lines with no field to go to, kept in a section.
     metadata: Vec<String>,
+    /// What the reader could not make sense of, said after the import.
+    notes: Vec<String>,
     parts: Parts,
 }
 
+/// The words that name a link to another record, the kind of link, and whether this record is the
+/// one that acts. A record superseded in part is amended: the other one still holds.
 const LINK_WORDS: &[(&str, &str, bool)] = &[
+    ("supersedes (in part)", "amends", true),
+    ("supercedes (in part)", "amends", true),
+    ("partially supersedes", "amends", true),
+    ("superseded (in part) by", "amends", false),
+    ("superceded (in part) by", "amends", false),
+    ("partially superseded by", "amends", false),
     ("supercedes", "supersedes", true),
     ("supersedes", "supersedes", true),
     ("superceded by", "supersedes", false),
@@ -309,7 +319,13 @@ fn status_line(line: &str, into: &mut Foreign) {
         .trim()
         .trim_start_matches(['*', '-'])
         .trim()
-        .to_string();
+        .replace("**", "")
+        .replace(" :", ":");
+    // `Supersedes (in part): ADR-0001` reads as `Supersedes (in part) ADR-0001`.
+    let line = match line.split_once(':') {
+        Some((key, rest)) if link_word(key).is_some() => format!("{} {}", key.trim(), rest.trim()),
+        _ => line,
+    };
     if line.is_empty() {
         return;
     }
@@ -361,6 +377,90 @@ fn status_line(line: &str, into: &mut Foreign) {
     }
 }
 
+/// The link word a header key is, such as `Supersedes (in part)`.
+fn link_word(key: &str) -> Option<&'static str> {
+    let key = key.trim().trim_matches('*').trim().to_ascii_lowercase();
+    LINK_WORDS
+        .iter()
+        .find(|(word, _, _)| key == *word)
+        .map(|(word, _, _)| *word)
+}
+
+const MONTHS: [&str; 12] = [
+    "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
+];
+
+/// A date as `YYYY-MM-DD`, from the ways records write one: `2024-03-15`, `2024/03/15`,
+/// `15.03.2024`, `15 March 2024`, `March 15, 2024`, `Mar 15 2024`. `None` when it is none of them.
+pub(crate) fn iso_date(text: &str) -> Option<String> {
+    let text = text.trim().trim_matches('*').trim();
+    let words: Vec<&str> = text
+        .split(|c: char| c.is_whitespace() || matches!(c, '-' | '/' | '.' | ','))
+        .filter(|w| !w.is_empty())
+        .collect();
+    let month_of = |w: &str| {
+        let w = w.to_ascii_lowercase();
+        MONTHS
+            .iter()
+            .position(|m| w.len() >= 3 && w.starts_with(m))
+            .map(|i| i as u32 + 1)
+    };
+    let number = |w: &str| -> Option<u32> {
+        let w = ["st", "nd", "rd", "th"]
+            .iter()
+            .find_map(|end| w.strip_suffix(end))
+            .unwrap_or(w); // 15th
+        w.parse().ok()
+    };
+    let (year, month, day) = match words.as_slice() {
+        [y, m, d] if y.len() == 4 => (number(y)?, number(m).or_else(|| month_of(m))?, number(d)?),
+        [d, m, y] if y.len() == 4 && number(d).is_some() => {
+            (number(y)?, number(m).or_else(|| month_of(m))?, number(d)?)
+        }
+        [m, d, y] if y.len() == 4 => (number(y)?, month_of(m)?, number(d)?),
+        _ => return None,
+    };
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let days = match month {
+        2 if leap => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        1..=12 => 31,
+        _ => return None,
+    };
+    if !(1..=days).contains(&day) {
+        return None;
+    }
+    Some(format!("{year:04}-{month:02}-{day:02}"))
+}
+
+/// A title without the number the record gave itself: `ADR-0001: Use X`, `ADR 2 - Use X` and
+/// `0003: Use X` give `Use X`, so that the ID is not written twice.
+fn title_without_number(title: &str) -> String {
+    let t = title.trim();
+    let prefixed = t.get(..3).is_some_and(|p| p.eq_ignore_ascii_case("adr"));
+    let rest = if prefixed {
+        t[3..].trim_start_matches([' ', '-', '_'])
+    } else {
+        t
+    };
+    let digits = rest.chars().take_while(char::is_ascii_digit).count();
+    if digits == 0 {
+        return t.to_string();
+    }
+    let after = &rest[digits..];
+    // Without `ADR` in front, a number is the record's own only when a mark follows it.
+    if !prefixed && !after.trim_start().starts_with([':', '.', '-', '—', '–']) {
+        return t.to_string();
+    }
+    let stripped = after.trim_start_matches([' ', ':', '.', '-', '—', '–']);
+    if stripped.len() == after.len() || stripped.is_empty() {
+        // `ADR-0001` alone, or a title such as `2024 roadmap`.
+        return t.to_string();
+    }
+    stripped.trim().to_string()
+}
+
 fn scalar_text(value: &serde_json::Value) -> String {
     match value {
         serde_json::Value::String(s) => s.clone(),
@@ -385,6 +485,8 @@ fn header_line(line: &str) -> Option<(String, String)> {
     let text = line.trim().trim_start_matches(['*', '-']).trim();
     let (key, value) = text.split_once(':')?;
     let key = key.trim().trim_matches('*').trim();
+    // `**Date:** 2024-03-15`: the closing stars of the key are left on the value.
+    let value = value.trim().trim_start_matches('*').trim();
     let known = [
         "date",
         "status",
@@ -397,7 +499,10 @@ fn header_line(line: &str) -> Option<(String, String)> {
         "informed",
     ];
     let plausible = !key.is_empty() && key.split_whitespace().count() <= 4;
-    if (bullet && plausible) || known.contains(&key.to_lowercase().as_str()) {
+    if (bullet && plausible)
+        || known.contains(&key.to_lowercase().as_str())
+        || link_word(key).is_some()
+    {
         Some((key.to_string(), value.trim().to_string()))
     } else {
         None
@@ -411,7 +516,16 @@ fn field(into: &mut Foreign, key: &str, value: &str) {
                 status_line(part, into);
             }
         }
-        "date" if !value.is_empty() => into.date = Some(value.to_string()),
+        "date" if !value.is_empty() => match iso_date(value) {
+            Some(date) => into.date = Some(date),
+            None => {
+                into.metadata.push(format!("Date: {value}"));
+                into.notes.push(format!(
+                    "the date `{value}` is not one oxispec reads; set `date` as YYYY-MM-DD"
+                ));
+            }
+        },
+        _ if link_word(key).is_some() => status_line(&format!("{key} {value}"), into),
         "deciders" | "decision-makers" | "decision makers" => {
             into.decision_makers.extend(people(value))
         }
@@ -465,7 +579,7 @@ fn read_foreign(text: &str) -> Result<Foreign, Error> {
             status_line(line, &mut into);
         }
     }
-    into.title = parts.title.clone();
+    into.title = title_without_number(&parts.title);
     into.parts = parts;
     Ok(into)
 }
@@ -654,6 +768,7 @@ pub fn import(
         if rec.status.is_none() {
             done.notes.push("no status found; set one".into());
         }
+        done.notes.extend(rec.notes.iter().cloned());
         done.notes.extend(unresolved.remove(n).unwrap_or_default());
         let own = links.remove(n).unwrap_or_default();
         let path = format!("{n:04}-{}.md", slug_of(rest, &rec.title));
@@ -948,6 +1063,82 @@ mod tests_of_adr {
         )
         .unwrap_err();
         assert!(err.to_string().contains("same number"));
+    }
+
+    // verifies: REQ-ADR-0002.S4
+    #[test]
+    fn bold_fields_dates_in_words_and_numbered_titles_are_read() {
+        let one = "# ADR-0001: Use MySQL\n\n- **Status:** Accepted\n- **Date:** 10 January 2024\n\n## Context\n\nC.\n";
+        let two = "# ADR 0002 \u{2014} Use Postgres\n\n**Status:** Accepted\n**Date:** March 15th, 2024\n**Supersedes (in part):** [ADR-0001](0001-a.md)\n\n## Context\n\nC.\n";
+        let three = "# 2024 roadmap\n\nDate: sometime in spring\n\n## Status\n\nAccepted\n\nSuperseded (in part) by [ADR 2](0002-b.md)\n\n## Context\n\nC.\n";
+        let got = import(
+            &files(&[("0001-a.md", one), ("0002-b.md", two), ("0003-c.md", three)]),
+            Dialect::Madr,
+            0,
+            &profile("nygard"),
+        )
+        .unwrap();
+        assert!(
+            got[0].text.contains("date: 2024-01-10\n"),
+            "{}",
+            got[0].text
+        );
+        assert!(
+            got[0].text.contains("# ADR-0001: Use MySQL\n"),
+            "{}",
+            got[0].text
+        );
+        assert!(
+            got[1].text.contains("date: 2024-03-15\n"),
+            "{}",
+            got[1].text
+        );
+        assert!(
+            got[1].text.contains("# ADR-0002: Use Postgres\n"),
+            "{}",
+            got[1].text
+        );
+        assert!(!got[1].text.contains("supersedes"), "{}", got[1].text);
+        // 2 amends 1 by its own word, and 3 by what 3 says: one link with both.
+        assert!(
+            got[1].text.contains("amends: [ADR-0001, ADR-0003]"),
+            "{}",
+            got[1].text
+        );
+        assert!(
+            got[2].text.contains("# ADR-0003: 2024 roadmap\n"),
+            "{}",
+            got[2].text
+        );
+        assert!(!got[2].text.contains("date:"), "{}", got[2].text);
+        assert!(got[2].text.contains("Date: sometime in spring"));
+        assert!(
+            got[2]
+                .notes
+                .iter()
+                .any(|n| n.contains("sometime in spring"))
+        );
+    }
+
+    #[test]
+    fn dates_are_read_in_the_usual_ways() {
+        for (text, want) in [
+            ("2024-03-15", Some("2024-03-15")),
+            ("2024/3/5", Some("2024-03-05")),
+            ("15.03.2024", Some("2024-03-15")),
+            ("15 March 2024", Some("2024-03-15")),
+            ("Mar 15, 2024", Some("2024-03-15")),
+            ("** 2024-03-15", Some("2024-03-15")),
+            ("2024-02-31", None),
+            ("2024-02-29", Some("2024-02-29")),
+            ("spring", None),
+        ] {
+            assert_eq!(iso_date(text).as_deref(), want, "{text}");
+        }
+        assert_eq!(title_without_number("ADR-12: X"), "X");
+        assert_eq!(title_without_number("0007 - X"), "X");
+        assert_eq!(title_without_number("ADR-0001"), "ADR-0001");
+        assert_eq!(title_without_number("3 ways to cache"), "3 ways to cache");
     }
 
     // verifies: REQ-ADR-0002.S2
