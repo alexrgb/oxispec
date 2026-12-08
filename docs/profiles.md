@@ -167,6 +167,8 @@ If a status is not one the target allows (`rejected` in Nygard), the command rep
 
 The status, date and deciders go to front matter. A link is written once, on the decision that acts: "Superceded by 2" in record 1 and "Supercedes 1" in record 2 both give `supersedes: [ADR-0001]` in record 2, and record 1 becomes `superseded`. The kinds are `supersedes`, `amends` and `clarifies`. Other header lines (`Tags`, `Consulted`, a status line that is none of these) are kept under `## Imported metadata`, so nothing is lost. A link to a record that is not in the folder is reported and left out.
 
+Fields may be in bold (`**Date:** 2024-03-15`, `**Supersedes (in part):** ADR-0002`) or in bullets. A date is written as `YYYY-MM-DD` whether the record says `2024/03/15`, `15.03.2024`, `15 March 2024` or `March 15th, 2024`; a date in any other words is kept under `## Imported metadata` and reported, not written to `date`. "Supersedes (in part)" and "Superseded (in part) by" become `amends`, because the other record still holds. A number the title gives itself (`ADR-0003: Use Redis`, `ADR 3 — Use Redis`, `0003: Use Redis`) is dropped, so the title carries the ID once.
+
 Ids come from the numbers in the file names, plus `--offset`. A project that already has `ADR-0001` refuses the import and says to pass `--offset`. Files whose names do not start with a number (`README.md`, `template.md`) are skipped and listed. Nothing is written if any record cannot be read.
 
 ## Importing specs from other tools

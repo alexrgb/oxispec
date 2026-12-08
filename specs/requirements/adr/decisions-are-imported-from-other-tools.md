@@ -18,3 +18,7 @@ The system SHALL import decision records written for adr-tools, MADR and Log4bra
 #### Scenario: A project without the module {#S3}
 - **WHEN** records are imported into a project whose `adrs` module is off
 - **THEN** the module is switched on and the records are written
+
+#### Scenario: Fields in bold, dates in words and numbered titles {#S4}
+- **WHEN** a record has `**Date:** 15 March 2024`, a title `ADR-0003: Use Redis`, and `**Supersedes (in part):** ADR-0002`
+- **THEN** its date is `2024-03-15` with no stars, its title is written with the ID once, the record amends ADR-0002, and a date oxispec cannot read is kept as a note and reported instead of being written to `date`
