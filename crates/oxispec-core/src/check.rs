@@ -15,6 +15,7 @@
 //! E020 to E024, W007, W008: state machines, see `machines`
 //! E025 to E027, W009, W010: the architecture model, see `architecture`
 //! W001 unknown node type  W004 unknown link kind    I001 external reference, not checked
+//! W032, W033: status or field of a type declared under `types:`, see `formats`
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -229,7 +230,8 @@ fn node_format(graph: &Graph, node: &Node, out: &mut Vec<Finding>) {
             .node(&node.id),
         ),
     }
-    if !KNOWN_TYPES.contains(&node.ty.as_str()) {
+    // spec: REQ-TYPES-0003
+    if !KNOWN_TYPES.contains(&node.ty.as_str()) && !graph.formats.is_declared(&node.ty) {
         out.push(
             Finding::warning("W001", format!("unknown node type {:?}", node.ty))
                 .at(&node.path, Some(1))

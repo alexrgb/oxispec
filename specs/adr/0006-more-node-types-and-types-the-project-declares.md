@@ -1,8 +1,10 @@
 ---
 id: ADR-0006
 type: adr
-status: proposed
+status: accepted
 date: 2026-11-29
+approved_by: alexrgb
+approved_on: 2026-12-09
 links:
   amends: [ADR-0005]
 ---
@@ -42,7 +44,7 @@ Built-in types for the kinds that many projects have, and `types:` for the rest.
 
 ## Decision
 
-Accepted for review: **option 3**.
+**Option 3**.
 
 1. **Built-in types:** `user-story`, `use-case`, `business-rule`, `open-question`, `threat`, `epic`, and `statement`, a numbered sentence that needs no scenario (a business requirement, a non-functional requirement, a security requirement). `statement` is a type, not a profile of `requirement`, because a profile belongs to a type and would apply to every requirement. Each has a profile (`oxispec formats list`) with the sections and fields it expects and none required, as `prd` and `risk` have.
 2. **`types:` in the config** declares more: a name, a description, optional `statuses` and `fields`. A declared type is not `W001`. A node of a declared type with a status outside its list is a warning, as for built-in types.

@@ -170,7 +170,7 @@ pub fn resolve(config: &ComplianceConfig) -> (Vec<Rule>, Vec<String>) {
         },
     }
     for rule in &config.rules {
-        if let Some(why) = invalid(rule, &rules) {
+        if let Some(why) = invalid(rule, &rules, &config.declared_types) {
             problems.push(format!("rule `{}` {why}", rule.id));
         } else {
             rules.push(rule.clone());
@@ -179,14 +179,15 @@ pub fn resolve(config: &ComplianceConfig) -> (Vec<Rule>, Vec<String>) {
     (rules, problems)
 }
 
-fn invalid(rule: &Rule, taken: &[Rule]) -> Option<String> {
+fn invalid(rule: &Rule, taken: &[Rule], declared: &[String]) -> Option<String> {
+    let known = |ty: &str| KNOWN_TYPES.contains(&ty) || declared.iter().any(|d| d == ty);
     if rule.id.trim().is_empty() {
         return Some("has no id".into());
     }
     if taken.iter().any(|r| r.id == rule.id) {
         return Some("repeats the id of another rule".into());
     }
-    if !KNOWN_TYPES.contains(&rule.ty.as_str()) {
+    if !known(&rule.ty) {
         return Some(format!("is for the unknown type `{}`", rule.ty));
     }
     match (&rule.needs, rule.signoff) {
@@ -201,8 +202,7 @@ fn invalid(rule: &Rule, taken: &[Rule]) -> Option<String> {
                 (Some(t), None) | (None, Some(t)) => t,
                 _ => return Some("needs exactly one of `from` and `to`".into()),
             };
-            (!KNOWN_TYPES.contains(&other.as_str()))
-                .then(|| format!("names the unknown type `{other}`"))
+            (!known(other)).then(|| format!("names the unknown type `{other}`"))
         }
     }
 }
@@ -380,7 +380,7 @@ mod tests_of_compliance {
         ComplianceConfig {
             standard: Some(name.into()),
             level: Some(level.into()),
-            rules: Vec::new(),
+            ..ComplianceConfig::default()
         }
     }
 

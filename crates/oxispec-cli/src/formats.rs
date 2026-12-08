@@ -24,6 +24,21 @@ pub fn list(root: &Path, json: bool) -> Result<()> {
         .copied()
         .filter(|ty| !profiles.iter().any(|p| p.ty == *ty))
         .collect();
+    // spec: REQ-TYPES-0003
+    // Only the valid entries of `types:`; `check` reports the others (E031).
+    let formats = formats::Formats::from_config(&cfg);
+    let valid = formats.declared();
+    let declared: Vec<serde_json::Value> = valid
+        .iter()
+        .map(|(name, t)| {
+            json!({
+                "type": name,
+                "description": t.description,
+                "statuses": t.statuses,
+                "fields": t.fields,
+            })
+        })
+        .collect();
     if json {
         let items: Vec<_> = profiles.iter().map(|p| describe(p, chosen(p))).collect();
         let problems: Vec<_> = problems.iter().map(|p| p.message.clone()).collect();
@@ -33,6 +48,7 @@ pub fn list(root: &Path, json: bool) -> Result<()> {
                 "schema_version": OUTPUT_SCHEMA_VERSION,
                 "profiles": items,
                 "types_without_profile": bare,
+                "declared_types": declared,
                 "problems": problems,
             }))?
         );
@@ -53,6 +69,24 @@ pub fn list(root: &Path, json: bool) -> Result<()> {
             "\nTypes with no profile, whose sections are not checked (their own checks still apply): {}.",
             bare.join(", ")
         );
+    }
+    if !valid.is_empty() {
+        outln!("\nTypes this project declares (`types:` in the config):");
+        for (name, t) in valid {
+            let mut extra = Vec::new();
+            if !t.statuses.is_empty() {
+                extra.push(format!("statuses: {}", t.statuses.join(", ")));
+            }
+            if !t.fields.is_empty() {
+                extra.push(format!("fields: {}", t.fields.join(", ")));
+            }
+            let extra = if extra.is_empty() {
+                String::new()
+            } else {
+                format!(" ({})", extra.join("; "))
+            };
+            outln!("  {name:<18} {}{extra}", t.description);
+        }
     }
     for problem in &problems {
         eprintln!("{}", problem.message);

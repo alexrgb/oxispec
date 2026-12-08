@@ -270,6 +270,14 @@ pub const CODES: &[(&str, &str)] = &[
         "W031",
         "Frontmatter has an `id` but no `type`, so the file is not a node",
     ),
+    (
+        "W032",
+        "A node of a type declared under `types:` has no status or one the type does not list",
+    ),
+    (
+        "W033",
+        "A node of a type declared under `types:` has no field that the type lists",
+    ),
     ("I001", "A link to another project is not checked"),
     (
         "I002",
