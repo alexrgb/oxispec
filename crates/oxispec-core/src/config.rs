@@ -74,6 +74,10 @@ pub struct TraceConfig {
     /// A match counts as `verifies` when a node has that ID.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub test_ids: Vec<String>,
+    /// The patterns of `ids:`, copied here when the config is read, so that
+    /// an annotation may name an ID of one segment (`// spec: T06`).
+    #[serde(skip)]
+    pub id_patterns: Vec<String>,
 }
 
 /// A service that turns text into vectors, with the OpenAI-compatible
@@ -411,7 +415,7 @@ pub fn find_root(start: &Path) -> Option<PathBuf> {
 }
 
 fn parse_text(path: &Path, text: &str) -> Result<Config, Error> {
-    let config: Config =
+    let mut config: Config =
         serde_saphyr::from_str(text).map_err(|e| Error::Yaml(path.to_path_buf(), e.to_string()))?;
     if config.format > FORMAT {
         return Err(Error::FormatTooNew(
@@ -446,6 +450,11 @@ fn parse_text(path: &Path, text: &str) -> Result<Config, Error> {
     if let Err(why) = crate::refs::Refs::new(&config.ids, &config.external) {
         return Err(Error::Yaml(path.to_path_buf(), why.to_string()));
     }
+    config.trace.id_patterns = config
+        .ids
+        .values()
+        .map(|p| p.pattern().to_string())
+        .collect();
     Ok(config)
 }
 

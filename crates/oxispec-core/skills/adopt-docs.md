@@ -34,7 +34,7 @@ Use this when a project has documents with IDs of its own (`US-CAT-001`, `TC-CAT
 ## Rules
 
 - Do not invent content: a title, a status, a sentence of a story, an ID, a link. Where a document says nothing, leave the field out.
-- Copy a status in the document's own words and do not change its case. `coverage --status` matches the text exactly, and prints nothing when nothing matches; tell the person.
+- Copy a status in the document's own words and do not change its case. `coverage --status` ignores case, and when nothing has the status asked for it warns with the statuses in use; tell the person which statuses the documents use.
 - Never write a link to a target no document defines. Put it on the owner list instead.
 - Where two documents define the same ID differently, write no node for either and ask the owner which is right. The tool does not catch writing only one of them; only this rule does.
 - Do not read links out of prose, and do not guess which of two readings a table cell has. Ask.

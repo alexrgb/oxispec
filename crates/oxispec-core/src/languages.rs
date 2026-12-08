@@ -80,6 +80,9 @@ pub struct Languages {
     only: Option<Vec<String>>,
     /// `trace.test_ids`: IDs a test names in its title, found by pattern.
     test_ids: Vec<regex::Regex>,
+    /// The patterns of `ids:`, whole: an ID of one segment that matches one
+    /// is an anchor too.
+    ids: Vec<regex::Regex>,
 }
 
 impl Default for Languages {
@@ -88,6 +91,7 @@ impl Default for Languages {
             list: builtin(),
             only: None,
             test_ids: Vec::new(),
+            ids: Vec::new(),
         }
     }
 }
@@ -148,11 +152,24 @@ impl Languages {
                     .map_err(|e| format!("invalid pattern in `trace.test_ids`: {pattern}: {e}"))?,
             );
         }
+        let mut ids = Vec::new();
+        for pattern in &config.id_patterns {
+            ids.push(
+                regex::Regex::new(&format!("^(?:{pattern})$"))
+                    .map_err(|e| format!("invalid pattern in `ids`: {pattern}: {e}"))?,
+            );
+        }
         Ok(Languages {
             list,
             only,
             test_ids,
+            ids,
         })
+    }
+
+    /// Whether an ID matches a pattern of `ids:`.
+    pub fn is_project_id(&self, id: &str) -> bool {
+        self.ids.iter().any(|re| re.is_match(id))
     }
 
     /// The patterns of `trace.test_ids`.

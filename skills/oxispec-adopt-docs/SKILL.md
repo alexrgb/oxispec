@@ -3,7 +3,7 @@ name: oxispec-adopt-docs
 description: "Make the documents a team already wrote (stories, test cases, ADRs, rules, questions) into OxiSpec nodes with explicit links, deciding with the person what each kind is and what each column means, and reporting what the documents get wrong. Use when a project has documents with IDs of its own and no nodes."
 metadata:
   generated-by: oxispec
-  content-hash: "ccb970d1f47eb60e"
+  content-hash: "2532185dd3b6547a"
 ---
 
 # Adopt a project's own documents
@@ -42,7 +42,7 @@ Use this when a project has documents with IDs of its own (`US-CAT-001`, `TC-CAT
 ## Rules
 
 - Do not invent content: a title, a status, a sentence of a story, an ID, a link. Where a document says nothing, leave the field out.
-- Copy a status in the document's own words and do not change its case. `coverage --status` matches the text exactly, and prints nothing when nothing matches; tell the person.
+- Copy a status in the document's own words and do not change its case. `coverage --status` ignores case, and when nothing has the status asked for it warns with the statuses in use; tell the person which statuses the documents use.
 - Never write a link to a target no document defines. Put it on the owner list instead.
 - Where two documents define the same ID differently, write no node for either and ask the owner which is right. The tool does not catch writing only one of them; only this rule does.
 - Do not read links out of prose, and do not guess which of two readings a table cell has. Ask.

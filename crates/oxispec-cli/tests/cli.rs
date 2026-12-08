@@ -9848,6 +9848,59 @@ fn init_makes_no_folders_inside_documents_that_are_there() {
     assert_eq!(run(p, &["check"]).code, 0);
 }
 
+// verifies: REQ-PROJECT-0004.S6
+#[test]
+fn init_takes_a_folder_with_only_hidden_files_as_empty() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    fs::create_dir_all(p.join("docs")).unwrap();
+    fs::write(p.join("docs/.DS_Store"), "x").unwrap();
+    fs::write(p.join("docs/Thumbs.db"), "x").unwrap();
+    let out = run(p, &["init", "--preset", "standard", "--docs-dir", "docs"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(
+        !out.stdout.contains("no empty folders were made"),
+        "{}",
+        out.stdout
+    );
+    assert!(p.join("docs/requirements").is_dir());
+}
+
+// verifies: REQ-IDS-0004.S4
+#[test]
+fn an_annotation_in_code_may_name_a_one_segment_id() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    assert_eq!(run(p, &["init", "--preset", "standard"]).code, 0);
+    fs::create_dir_all(p.join("oxispec/rules")).unwrap();
+    fs::write(
+        p.join("oxispec/rules/t06.md"),
+        "---\nid: T06\ntype: business-rule\nstatus: accepted\n---\n# T06: Totals round down\n",
+    )
+    .unwrap();
+    fs::create_dir_all(p.join("src")).unwrap();
+    fs::write(
+        p.join("src/a.rs"),
+        "// spec: T06\nfn total() {}\n// verifies: T06\nfn t() {}\n",
+    )
+    .unwrap();
+    let config = p.join(".oxispec/config.yaml");
+    let before = fs::read_to_string(&config).unwrap();
+    // Without the pattern, `T06` is not an ID and the node is not valid,
+    // so only look at what the scanner reads.
+    let out = run(p, &["trace", "T06"]);
+    assert!(!out.stdout.contains("src/a.rs"), "{}", out.stdout);
+    fs::write(
+        &config,
+        format!("{before}ids:\n  T: {{ pattern: 'T[0-9]+', node: true }}\n"),
+    )
+    .unwrap();
+    let out = run(p, &["trace", "T06"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(out.stdout.contains("src/a.rs:1"), "{}", out.stdout);
+    assert!(out.stdout.contains("src/a.rs:3"), "{}", out.stdout);
+}
+
 // verifies: REQ-TRACE-0002.S4
 #[test]
 fn coverage_knows_the_status_of_a_story_without_requirements() {
