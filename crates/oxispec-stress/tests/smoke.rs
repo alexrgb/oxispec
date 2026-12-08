@@ -2,14 +2,27 @@
 //! runs, and the load modes finish without a failed request.
 
 use std::process::Command;
+use std::sync::OnceLock;
+
+/// Builds the program under test once for all the tests of this file. Each test used to build it
+/// itself: the tests run at the same time, and when cargo had to build again (the features of
+/// `-p oxispec` differ from those of the whole workspace) it replaced the binary while another
+/// test was running it, which failed with "No such file or directory".
+fn built() {
+    static BUILT: OnceLock<bool> = OnceLock::new();
+    let ok = BUILT.get_or_init(|| {
+        Command::new(env!("CARGO"))
+            .args(["build", "-q", "-p", "oxispec"])
+            .status()
+            .expect("cargo runs")
+            .success()
+    });
+    assert!(ok, "cargo build -p oxispec failed");
+}
 
 fn stress(args: &[&str]) -> std::process::Output {
     // The program under test is built by cargo for the CLI package, not for this one.
-    let status = Command::new(env!("CARGO"))
-        .args(["build", "-q", "-p", "oxispec"])
-        .status()
-        .expect("cargo runs");
-    assert!(status.success());
+    built();
     Command::new(env!("CARGO_BIN_EXE_oxispec-stress"))
         .args(args)
         .output()
