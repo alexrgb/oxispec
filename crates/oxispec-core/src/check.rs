@@ -18,6 +18,7 @@
 //! W032, W033: status or field of a type declared under `types:`, see `formats`
 //! W034 test case that verifies nothing  W037 test case with an unknown `automation`
 //! W035, W036: a test case's `automation` against the tests in code, see `trace::automation`
+//! E043 to E046: runs of test cases by hand, see `testruns`
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -88,6 +89,7 @@ fn run_checks(graph: &Graph) -> Vec<Finding> {
     findings.extend(crate::debt::check(graph));
     findings.extend(crate::risks::check(graph));
     findings.extend(crate::testplan::check(graph));
+    findings.extend(crate::testruns::check(graph));
     findings.extend(crate::api::check(graph));
     findings.extend(crate::compliance::check(graph));
     findings.extend(crate::claims::check(graph));

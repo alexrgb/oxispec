@@ -110,10 +110,14 @@ pub fn trace_command(
         .unwrap_or_default();
     // spec: REQ-TESTCASE-0003
     // The state of each test case, from the imported results; with none, every one is not run.
-    let statuses = results::load(root)?.map_or_else(Default::default, |found| {
-        results::scenario_status(&graph, &scan.annotations, &found)
-    });
+    let statuses = results::scenario_status(
+        &graph,
+        &scan.annotations,
+        &results::load(root)?.unwrap_or_default(),
+    );
     let state_of = |id: &str| results::test_case_state(statuses.get(id).copied());
+    // spec: REQ-TESTRUN-0002
+    let manual = oxispec_core::testruns::manual(&graph);
     let is_case = |id: &str| graph.get(id).is_some_and(|n| n.ty == "test-case");
     let state = (node.ty == "test-case").then(|| state_of(&node.id));
     // A test case among the verifiers is shown with its state.
@@ -144,6 +148,8 @@ pub fn trace_command(
             "title": title,
             "status": node.status,
             "state": state,
+            "run": manual.current.get(&node.id),
+            "old_run": manual.old.get(&node.id),
             "test_cases": verifiers
                 .iter()
                 .chain(scenarios.iter().flat_map(|(_, _, t)| t.iter()))
@@ -167,7 +173,23 @@ pub fn trace_command(
         node.status.as_deref().unwrap_or("no status")
     );
     if let Some(state) = state {
-        outln!("state: {state}");
+        match manual.current.get(&node.id) {
+            Some(r) if state == r.result => {
+                let note = if r.note.is_empty() {
+                    String::new()
+                } else {
+                    format!(": {}", r.note)
+                };
+                outln!("state: {state} (run {}{note})", r.run);
+            }
+            _ => outln!("state: {state}"),
+        }
+        if let Some(old) = manual.old.get(&node.id) {
+            outln!(
+                "  the result in run {} is old: the test case or what it verifies changed since",
+                old.run
+            );
+        }
     }
     outln!("implemented by:");
     if implementers.is_empty() {
@@ -300,7 +322,13 @@ pub fn coverage_command(root: &Path, options: &CoverageOptions) -> Result<ExitCo
 
     // What the imported test results say, for the scenarios that are in scope.
     let imported = results::load(root)?;
-    if options.require_pass && imported.is_none() {
+    // spec: REQ-TESTRUN-0002
+    // Results recorded in runs by hand count too, so a project with only those may ask for them.
+    let has_runs = graph
+        .nodes
+        .iter()
+        .any(|n| n.ty == "test-run" && !n.runs.is_empty());
+    if options.require_pass && imported.is_none() && !has_runs {
         bail!("no test results were imported; run `oxispec results import FILE` first");
     }
     let in_scope: std::collections::BTreeSet<String> = graph
@@ -334,9 +362,16 @@ pub fn coverage_command(root: &Path, options: &CoverageOptions) -> Result<ExitCo
         })
         .map(|n| n.id.clone())
         .collect();
-    let statuses = imported.as_ref().map_or_else(Default::default, |found| {
-        results::scenario_status(&graph, &scan.annotations, found)
-    });
+    let statuses = if imported.is_some() || has_runs {
+        let none = results::Results::default();
+        results::scenario_status(
+            &graph,
+            &scan.annotations,
+            imported.as_ref().unwrap_or(&none),
+        )
+    } else {
+        Default::default()
+    };
     // spec: REQ-RESULTS-0001
     let with_status = |scope: &std::collections::BTreeSet<String>, wanted: results::Status| {
         statuses
@@ -416,9 +451,9 @@ pub fn coverage_command(root: &Path, options: &CoverageOptions) -> Result<ExitCo
             "nodes_percent": result.nodes_percent(),
             "nodes_unverified": result.nodes_unverified,
             "findings": result.findings,
-            "results": imported.as_ref().map(|found| json!({
-                "tests": found.tests.len(),
-                "commit": found.commit,
+            "results": (imported.is_some() || has_runs).then(|| json!({
+                "tests": imported.as_ref().map_or(0, |found| found.tests.len()),
+                "commit": imported.as_ref().and_then(|found| found.commit.clone()),
                 "stale": stale,
                 "passing": passing.len(),
                 "passing_percent": passing_percent,
@@ -483,7 +518,7 @@ pub fn coverage_command(root: &Path, options: &CoverageOptions) -> Result<ExitCo
                 )
             );
         }
-        if imported.is_some() {
+        if imported.is_some() || has_runs {
             list("failing", &failing, options.all);
             list("no matching result", &no_result, options.all);
             if options.require_pass {

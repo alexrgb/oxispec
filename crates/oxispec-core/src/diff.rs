@@ -269,6 +269,42 @@ fn reportable(f: &Finding) -> bool {
     f.severity != Severity::Info
 }
 
+// spec: REQ-TESTRUN-0004
+/// A run that was done in `old` is a record: W038 when its rows differ in `new`.
+fn rewritten_runs(old: &Graph, new: &Graph) -> Vec<Finding> {
+    let rows = |n: &Node| -> Vec<(String, String, String, String)> {
+        n.runs
+            .iter()
+            .map(|r| {
+                (
+                    r.test_case.clone(),
+                    r.result.clone(),
+                    r.note.clone(),
+                    r.hash.clone(),
+                )
+            })
+            .collect()
+    };
+    old.nodes
+        .iter()
+        .filter(|n| n.ty == "test-run" && n.status.as_deref() == Some("done"))
+        .filter_map(|before| {
+            let after = new.get(&before.id)?;
+            (rows(before) != rows(after)).then(|| {
+                Finding::warning(
+                    "W038",
+                    format!(
+                        "run {} was done, and its rows changed; a run is a record, so start a new one",
+                        before.id
+                    ),
+                )
+                .at(&after.path, Some(1))
+                .node(&after.id)
+            })
+        })
+        .collect()
+}
+
 // spec: REQ-DIFF-0002
 /// What changed from `old` to `new`: nodes added, removed and changed, and
 /// the errors and warnings that appeared or went away.
@@ -312,15 +348,18 @@ pub fn diff_graphs(old: &Graph, new: &Graph) -> GraphDiff {
         .filter(|f| reportable(f))
         .flat_map(finding_keys)
         .collect();
+    let mut introduced_findings: Vec<Finding> = new_findings
+        .iter()
+        .filter(|f| reportable(f))
+        .cloned()
+        .filter_map(|f| introduced(f, &old_keys))
+        .collect();
+    introduced_findings.extend(rewritten_runs(old, new));
     GraphDiff {
         added,
         removed,
         changed,
-        new_findings: new_findings
-            .into_iter()
-            .filter(reportable)
-            .filter_map(|f| introduced(f, &old_keys))
-            .collect(),
+        new_findings: introduced_findings,
         // A finding for many nodes is fixed when it is true of none of them any more.
         fixed_findings: old_findings
             .into_iter()

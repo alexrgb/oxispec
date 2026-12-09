@@ -38,6 +38,13 @@ pub struct Frontmatter {
     /// How much a test case matters. Free text; a number is read as text.
     #[serde(default, deserialize_with = "scalar")]
     pub priority: Option<String>,
+    /// Who ran a run of test cases, what was tested and where (ADR-0008).
+    #[serde(default, deserialize_with = "scalar")]
+    pub run_by: Option<String>,
+    #[serde(default, deserialize_with = "scalar")]
+    pub commit: Option<String>,
+    #[serde(default, deserialize_with = "scalar")]
+    pub environment: Option<String>,
     #[serde(default)]
     pub links: BTreeMap<String, OneOrMany>,
     /// Other names the node answers to, such as the ID it had in another tool.
@@ -228,6 +235,9 @@ pub struct Node {
     /// Other cells of the row of a sourced node, by the name the config gives.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub fields: BTreeMap<String, String>,
+    /// The rows of a run of test cases (`test-run`), see [`crate::testruns`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub runs: Vec<crate::testruns::RunRow>,
 }
 
 /// The lines of a document that a sourced node is.
@@ -294,6 +304,7 @@ pub const KNOWN_TYPES: &[&str] = &[
     "threat",
     "epic",
     "statement",
+    "test-run",
 ];
 
 /// Link kinds known to this version (design section 4). Others get a
@@ -319,4 +330,5 @@ pub const KNOWN_LINK_KINDS: &[&str] = &[
     "covers",
     "about",
     "relates-to",
+    "runs",
 ];

@@ -59,6 +59,10 @@ A code is never reused. `E` is an error (`oxispec check` exits with 1), `W` a wa
 | E040 | error | A test plan has a status or date that is not valid |
 | E041 | error | An entity block cannot be read, has no name, or shares its name with another entity |
 | E042 | error | An alias is not a valid ID, is the ID of another node, or is an alias of two nodes |
+| E043 | error | A run of test cases has no `run_by` |
+| E044 | error | A run of test cases has a status that is not running or done |
+| E045 | error | A run of test cases names an ID that is not a test case |
+| E046 | error | A run of test cases gives a result that is not passed, failed or blocked |
 | W012 | warning | A decision is superseded by another, but its status still says it is in force |
 | W013 | warning | A debt item that is still to be paid has no owner |
 | W014 | warning | A debt item is past its due date |
@@ -85,5 +89,6 @@ A code is never reused. `E` is an error (`oxispec check` exits with 1), `W` a wa
 | W035 | warning | A test case is marked `automated`, but no test in code names it |
 | W036 | warning | A test case is marked `manual`, but a test in code names it |
 | W037 | warning | A test case has an `automation` that is not manual, automated or planned |
+| W038 | warning | A run of test cases that was done has rows that changed in a later commit |
 | I001 | info | A link to another project is not checked |
 | I002 | info | A claim says nothing that another claim does not already say |

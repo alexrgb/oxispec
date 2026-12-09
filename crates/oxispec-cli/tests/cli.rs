@@ -10260,6 +10260,214 @@ fn a_test_case_passes_its_state_to_what_it_verifies() {
     assert!(out.stdout.contains("state: failed"), "{}", out.stdout);
 }
 
+/// A project with a story, two test cases that verify it (one automated) and a plan that covers it.
+fn run_project(p: &Path) {
+    git(p, &["init", "-q"]);
+    cart_project(p);
+    for (title, automation) in [("Remove an item", "manual"), ("In code", "automated")] {
+        let out = run(
+            p,
+            &[
+                "new",
+                "test-case",
+                title,
+                "--verifies",
+                "US-CART-0003",
+                "--automation",
+                automation,
+            ],
+        );
+        assert_eq!(out.code, 0, "{}", out.stderr);
+    }
+    assert_eq!(run(p, &["new", "test-plan", "Checkout"]).code, 0);
+    let plan = fs::read_dir(p.join("oxispec/test-plans"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let text = fs::read_to_string(&plan).unwrap();
+    fs::write(&plan, text.replace("covers: []", "covers: [US-CART-0003]")).unwrap();
+    git(p, &["add", "-A"]);
+    git(p, &["commit", "-qm", "start"]);
+}
+
+fn the_run(p: &Path) -> (String, std::path::PathBuf) {
+    let entry = fs::read_dir(p.join("oxispec/test-runs"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap();
+    let id = entry
+        .file_name()
+        .to_string_lossy()
+        .trim_end_matches(".md")
+        .to_ascii_uppercase();
+    (id, entry.path())
+}
+
+// verifies: REQ-TESTRUN-0003.S1
+// verifies: REQ-TESTRUN-0003.S2
+// verifies: REQ-TESTRUN-0001.S1
+#[test]
+fn a_run_is_started_from_a_plan_and_closed_when_done() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    run_project(p);
+    let out = run(
+        p,
+        &[
+            "test-run",
+            "start",
+            "--plan",
+            "TP-0001",
+            "--by",
+            "Ana",
+            "--environment",
+            "staging",
+        ],
+    );
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let (id, path) = the_run(p);
+    assert!(id.starts_with("RUN-") && id.ends_with("-01"), "{id}");
+    let text = fs::read_to_string(&path).unwrap();
+    for part in [
+        "status: running",
+        "run_by: Ana",
+        "environment: staging",
+        "runs: [TP-0001]",
+        "| TC-CART-0001 | | | |",
+    ] {
+        assert!(text.contains(part), "{part} in {text}");
+    }
+    assert!(
+        !text.contains("TC-CART-0002"),
+        "an automated test case: {text}"
+    );
+    let out = run(p, &["check"]);
+    assert!(
+        out.stdout.contains("0 errors, 0 warnings"),
+        "{}",
+        out.stdout
+    );
+    assert_eq!(run(p, &["test-run", "done", &id]).code, 0);
+    assert!(fs::read_to_string(&path).unwrap().contains("status: done"));
+    let out = run(p, &["test-run", "record", &id, "TC-CART-0001", "passed"]);
+    assert_ne!(out.code, 0);
+    assert!(out.stderr.contains("is done"), "{}", out.stderr);
+}
+
+// verifies: REQ-TESTRUN-0002.S1
+// verifies: REQ-TESTRUN-0002.S2
+// verifies: REQ-TESTRUN-0002.S3
+#[test]
+fn a_manual_result_passes_on_until_what_it_tested_changes() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    run_project(p);
+    assert_eq!(run(p, &["test-run", "start", "--by", "Ana"]).code, 0);
+    let (id, _) = the_run(p);
+    let out = run(p, &["test-run", "record", &id, "TC-CART-0001", "passed"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let out = run(p, &["trace", "TC-CART-0001"]);
+    assert!(
+        out.stdout.contains(&format!("state: passed (run {id})")),
+        "{}",
+        out.stdout
+    );
+    let out = run(p, &["coverage", "--require-pass"]);
+    assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
+    assert!(
+        out.stdout
+            .contains("passing stories, use cases, rules, statements: 1 of 1"),
+        "{}",
+        out.stdout
+    );
+
+    let out = run(p, &["test-run", "record", &id, "TC-CART-0001", "blocked"]);
+    assert_ne!(out.code, 0);
+    assert!(out.stderr.contains("--note"), "{}", out.stderr);
+    let out = run(
+        p,
+        &[
+            "test-run",
+            "record",
+            &id,
+            "TC-CART-0001",
+            "blocked",
+            "--note",
+            "no sandbox",
+        ],
+    );
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let out = run(p, &["trace", "TC-CART-0001"]);
+    assert!(
+        out.stdout.contains("state: blocked") && out.stdout.contains("no sandbox"),
+        "{}",
+        out.stdout
+    );
+
+    let case = p.join("oxispec/test-cases/cart-0001-remove-an-item.md");
+    let text = fs::read_to_string(&case).unwrap();
+    fs::write(&case, format!("{text}\nA step added later.\n")).unwrap();
+    let out = run(p, &["trace", "TC-CART-0001"]);
+    assert!(out.stdout.contains("state: not run"), "{}", out.stdout);
+    assert!(out.stdout.contains("is old"), "{}", out.stdout);
+}
+
+// verifies: REQ-TESTRUN-0001.S2
+#[test]
+fn check_reads_a_run_that_is_wrong() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    run_project(p);
+    fs::create_dir_all(p.join("oxispec/test-runs")).unwrap();
+    fs::write(
+        p.join("oxispec/test-runs/run-1.md"),
+        "---\nid: RUN-2026-12-09-01\ntype: test-run\nstatus: running\n---\n# RUN-2026-12-09-01: x\n\n| Test case | Result | Note | Hash |\n|---|---|---|---|\n| TC-NOPE-0001 | maybe | | |\n",
+    )
+    .unwrap();
+    let out = run(p, &["check"]);
+    assert_eq!(out.code, 1, "{}", out.stdout);
+    for code in ["E043", "E045", "E046"] {
+        assert!(out.stdout.contains(code), "{code} in {}", out.stdout);
+    }
+    assert!(out.stdout.contains("run-1.md:10"), "{}", out.stdout);
+}
+
+// verifies: REQ-TESTRUN-0004.S1
+#[test]
+fn a_done_run_that_is_rewritten_warns_in_diff() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    run_project(p);
+    assert_eq!(run(p, &["test-run", "start", "--by", "Ana"]).code, 0);
+    let (id, path) = the_run(p);
+    assert_eq!(
+        run(
+            p,
+            &[
+                "test-run",
+                "record",
+                &id,
+                "TC-CART-0001",
+                "failed",
+                "--note",
+                "x"
+            ]
+        )
+        .code,
+        0
+    );
+    assert_eq!(run(p, &["test-run", "done", &id]).code, 0);
+    git(p, &["add", "-A"]);
+    git(p, &["commit", "-qm", "run"]);
+    let text = fs::read_to_string(&path).unwrap();
+    fs::write(&path, text.replace("| failed |", "| passed |")).unwrap();
+    let out = run(p, &["diff", "HEAD"]);
+    assert!(out.stdout.contains("W038"), "{}", out.stdout);
+}
+
 // verifies: REQ-TRACE-0002.S4
 #[test]
 fn coverage_knows_the_status_of_a_story_without_requirements() {
