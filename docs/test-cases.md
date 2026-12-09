@@ -46,6 +46,20 @@ A test case kept as a row of a table (`sources:`, see [trace.md](trace.md)) gets
 
 A test in code names the test case it automates, as it names a scenario: `// verifies: TC-CART-0001` above the test, or the ID in the test's title with `trace.test_ids` ([trace.md](trace.md)). `oxispec trace TC-CART-0001` lists those tests.
 
+## The state of a test case
+
+A test case has one state, computed and never written down:
+
+| State | When |
+|---|---|
+| `passed` | every imported result of the tests in code that name it passed |
+| `failed` | one of them failed |
+| `not run` | no test names it, no result was imported for one that does, or every result was skipped |
+
+The results come from `oxispec results import` ([trace.md](trace.md)), as for scenarios. `oxispec trace TC-CART-0001` prints `state: passed`, and `trace` of what it verifies lists the test case with its state.
+
+The state passes on to what the test case verifies. Under `coverage --require-pass`, a story, a use case, a rule, a statement or a scenario verified by a test case is passing when the test case is `passed` and failing when it is `failed`, as if the test in code named it directly. So a story that was listed as verified only by a link is now passing or failing by its test case. A test case that verifies a requirement as a whole passes its state to each scenario of it. The same states reach the release gate on failing tests and `oxispec test-plan`.
+
 ## Checks
 
 | Code | Where | Meaning |
@@ -59,4 +73,4 @@ A retired test case gets none of them. W035 and W036 come from `coverage` becaus
 
 ## What is not built yet
 
-The steps of ADR-0008 after the first: the state of a test case (passed, failed, blocked, not run) and its passing on to what it verifies, runs by hand in `oxispec/test-runs/`, plans with their test cases, `test-case list`, the release gate `test-cases-run`, the skill and the site pages.
+The steps of ADR-0008 after the second: the state `blocked`, a result for a test case run by hand, which is still `not run`, runs by hand in `oxispec/test-runs/`, plans with their test cases, `test-case list`, the release gate `test-cases-run`, the skill and the site pages.

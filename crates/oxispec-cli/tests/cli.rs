@@ -10186,6 +10186,80 @@ fn coverage_compares_automation_with_the_tests_in_code() {
     );
 }
 
+// verifies: REQ-TESTCASE-0003.S1
+// verifies: REQ-TESTCASE-0003.S2
+// verifies: REQ-TESTCASE-0003.S3
+#[test]
+fn a_test_case_passes_its_state_to_what_it_verifies() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    cart_project(p);
+    let out = run(
+        p,
+        &[
+            "new",
+            "test-case",
+            "Remove an item",
+            "--verifies",
+            "US-CART-0003",
+            "--automation",
+            "automated",
+        ],
+    );
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    fs::create_dir_all(p.join("src")).unwrap();
+    fs::write(
+        p.join("src/a.rs"),
+        "#[test]\n// verifies: TC-CART-0001\nfn remove_item() {}\n",
+    )
+    .unwrap();
+    let out = run(p, &["trace", "TC-CART-0001"]);
+    assert!(out.stdout.contains("state: not run"), "{}", out.stdout);
+
+    fs::write(
+        p.join("pass.xml"),
+        "<testsuite name=\"s\"><testcase classname=\"a\" name=\"remove_item\"/></testsuite>\n",
+    )
+    .unwrap();
+    assert_eq!(run(p, &["results", "import", "pass.xml"]).code, 0);
+    let out = run(p, &["coverage", "--require-pass"]);
+    assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
+    assert!(
+        out.stdout
+            .contains("passing stories, use cases, rules, statements: 1 of 1"),
+        "{}",
+        out.stdout
+    );
+    let out = run(p, &["trace", "US-CART-0003"]);
+    assert!(
+        out.stdout.contains("TC-CART-0001") && out.stdout.contains("passed"),
+        "{}",
+        out.stdout
+    );
+    let out = run(p, &["trace", "US-CART-0003", "--json"]);
+    let v: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
+    assert_eq!(v["test_cases"][0]["state"], "passed");
+
+    fs::write(
+        p.join("fail.xml"),
+        "<testsuite name=\"s\"><testcase classname=\"a\" name=\"remove_item\"><failure/></testcase></testsuite>\n",
+    )
+    .unwrap();
+    assert_eq!(
+        run(p, &["results", "import", "fail.xml", "--replace"]).code,
+        0
+    );
+    let out = run(p, &["coverage", "--require-pass"]);
+    assert_eq!(out.code, 1, "{}", out.stdout);
+    assert!(
+        out.stdout.contains("failing:\n  US-CART-0003"),
+        "{}",
+        out.stdout
+    );
+    let out = run(p, &["trace", "TC-CART-0001"]);
+    assert!(out.stdout.contains("state: failed"), "{}", out.stdout);
+}
+
 // verifies: REQ-TRACE-0002.S4
 #[test]
 fn coverage_knows_the_status_of_a_story_without_requirements() {
