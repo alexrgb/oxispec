@@ -303,6 +303,11 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Test cases with their state: passed, failed, blocked or not run
+    TestCase {
+        #[command(subcommand)]
+        action: TestCaseAction,
+    },
     /// Runs of test cases by hand: start one, record each result, mark it done. Only a person
     /// records a result; an agent runs tests in code and imports their results instead
     TestRun {
@@ -913,6 +918,24 @@ enum ElementKind {
 }
 
 #[derive(Subcommand)]
+enum TestCaseAction {
+    /// The test cases with their state, automation and what they verify
+    List {
+        /// Only those in this state: passed, failed, blocked or not-run
+        #[arg(long)]
+        state: Option<String>,
+        /// Only those run this way: manual, automated or planned
+        #[arg(long)]
+        automation: Option<String>,
+        /// Only the test cases of this test plan
+        #[arg(long)]
+        plan: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Subcommand)]
 enum TestRunAction {
     /// Write a run under test-runs/ with the test cases to run and no results: those of a plan,
     /// or every test case that is not automated or retired
@@ -1489,6 +1512,30 @@ fn run(cli: Cli) -> Result<ExitCode> {
                     api::index(&root, openapi.as_deref(), json, cache)?
                 }
                 ApiAction::Search { query, top, json } => api::search(&root, &query, top, json)?,
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::TestCase { action } => {
+            let root = project_root(cli.root.as_deref())?;
+            let cfg = config::load(&root)?;
+            require_module(&cfg, "tests")?;
+            match action {
+                TestCaseAction::List {
+                    state,
+                    automation,
+                    plan,
+                    json,
+                } => testruns::list(
+                    &root,
+                    &cfg,
+                    &testruns::List {
+                        state: state.as_deref(),
+                        automation: automation.as_deref(),
+                        plan: plan.as_deref(),
+                        json,
+                    },
+                    cache,
+                )?,
             }
             Ok(ExitCode::SUCCESS)
         }

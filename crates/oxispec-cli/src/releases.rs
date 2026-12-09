@@ -279,6 +279,37 @@ fn trace_facts(
     }))
 }
 
+/// The test cases of approved plans that did not pass, for the gate `test-cases-run`.
+// spec: REQ-TESTCASE-0005
+fn test_case_facts(
+    root: &Path,
+    cfg: &Config,
+    graph: &Graph,
+    at: Option<&git::Revision>,
+) -> Result<Option<release::TestCaseFacts>> {
+    if !cfg.has("tests") {
+        return Ok(None);
+    }
+    let scan = match at {
+        Some(rev) => git::scan_at(root, rev, &cfg.trace)?,
+        None => trace::scan_tree_with(root, &cfg.trace)?,
+    };
+    let status = results::scenario_status(
+        graph,
+        &scan.annotations,
+        &results::load(root)?.unwrap_or_default(),
+    );
+    let manual = oxispec_core::testruns::manual(graph);
+    Ok(
+        oxispec_core::testruns::unfinished(graph, &status, &manual).map(|unfinished| {
+            release::TestCaseFacts {
+                unfinished,
+                warn: cfg.test_cases.gate == config::GateLevel::Warn,
+            }
+        }),
+    )
+}
+
 fn evaluate(
     root: &Path,
     version: &Version,
@@ -302,6 +333,7 @@ fn evaluate(
         diff: &diff,
         tag_exists,
         trace: trace_facts(root, &cfg, graph, at)?,
+        test_cases: test_case_facts(root, &cfg, graph, at)?,
     });
     Ok(Evaluation {
         version: version.clone(),

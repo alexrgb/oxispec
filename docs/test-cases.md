@@ -101,6 +101,16 @@ links:
 
 Only a person records a result of a test run by hand. The MCP server has no tool that starts or records a run. An agent writes test cases, runs tests in code and imports their results, and never records the result of a test it did not run in code. The command line cannot tell a person from an agent, so this rests on the skill and on review of the run file, as approval does.
 
+## Listing them
+
+```bash
+oxispec test-case list
+oxispec test-case list --state not-run --automation manual
+oxispec test-case list --plan TP-0001 --json
+```
+
+Each test case with its state, how it is run and what it verifies. `--state` is `passed`, `failed`, `blocked` or `not-run`; `--automation` is `manual`, `automated` or `planned`; `--plan` keeps the test cases of a plan. A plan's own report and the release gate `test-cases-run` are in [test-plans.md](test-plans.md).
+
 ## Checks
 
 | Code | Where | Meaning |
@@ -114,4 +124,4 @@ A retired test case gets none of them. W035 and W036 come from `coverage` becaus
 
 ## What is not built yet
 
-The steps of ADR-0008 after the third: plans with their test cases and states, `test-case list`, the release gate `test-cases-run`, the skill and the site pages.
+The last step of ADR-0008: the skill `oxispec-write-test-cases` and the site pages for test cases, runs and plans.

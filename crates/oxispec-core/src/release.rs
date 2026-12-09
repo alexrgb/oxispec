@@ -338,6 +338,16 @@ pub struct Candidate<'a> {
     /// A tag for this version already exists.
     pub tag_exists: bool,
     pub trace: Option<TraceFacts>,
+    /// The test cases of approved plans, for the gate `test-cases-run`. `None` when no plan is
+    /// approved.
+    pub test_cases: Option<TestCaseFacts>,
+}
+
+/// The test cases of approved plans that are not `passed`, nor `blocked` with a note.
+pub struct TestCaseFacts {
+    pub unfinished: Vec<(String, &'static str)>,
+    /// The config makes the gate only warn.
+    pub warn: bool,
 }
 
 // spec: REQ-RELEASE-0002
@@ -353,6 +363,7 @@ pub fn gates(candidate: &Candidate) -> Vec<Gate> {
         diff,
         tag_exists,
         trace,
+        test_cases,
     } = candidate;
     let summary = summarize(graph, diff);
     let included = included_change_sets(graph, diff);
@@ -499,6 +510,28 @@ pub fn gates(candidate: &Candidate) -> Vec<Gate> {
                     .join("; ")
             },
         ));
+    }
+
+    // spec: REQ-TESTCASE-0005
+    if let Some(facts) = test_cases {
+        let gate = Gate::new(
+            "test-cases-run",
+            facts.unfinished.is_empty(),
+            if facts.unfinished.is_empty() {
+                "every test case of an approved plan passed, or is blocked with a note".to_string()
+            } else {
+                format!(
+                    "test cases of approved plans that did not pass: {}",
+                    facts
+                        .unfinished
+                        .iter()
+                        .map(|(id, state)| format!("{id} ({state})"))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )
+            },
+        );
+        gates.push(if facts.warn { gate.advisory() } else { gate });
     }
 
     if crate::risks::has_risks(graph) {
@@ -790,6 +823,7 @@ mod tests {
             diff: &diff,
             tag_exists,
             trace: None,
+            test_cases: None,
         };
 
         let all = gates(&candidate(&target, &ready, false));
@@ -821,6 +855,7 @@ mod tests {
             diff: &diff_removed,
             tag_exists: false,
             trace: None,
+            test_cases: None,
         });
         let warning = gate(&all, "version-matches-changes");
         assert!(!warning.passed && !warning.blocking, "{warning:?}");
@@ -849,6 +884,7 @@ mod tests {
             diff: &diff,
             tag_exists: false,
             trace: None,
+            test_cases: None,
         });
         assert_eq!(
             gate(&all, "change-sets-approved").detail,
@@ -873,6 +909,7 @@ mod tests {
             diff: &diff,
             tag_exists: false,
             trace: None,
+            test_cases: None,
         });
         assert!(!gate(&all, "no-errors").passed);
         assert!(!can_release(&all));
@@ -888,6 +925,7 @@ mod tests {
             diff: &same,
             tag_exists: false,
             trace: None,
+            test_cases: None,
         });
         assert!(!gate(&all, "has-changes").passed);
     }
@@ -908,6 +946,7 @@ mod tests {
                 diff: &diff,
                 tag_exists: false,
                 trace,
+                test_cases: None,
             })
         };
 
@@ -973,6 +1012,7 @@ mod tests {
             diff: &diff,
             tag_exists: false,
             trace: None,
+            test_cases: None,
         });
         assert!(can_release(&all), "{all:?}");
     }
@@ -998,6 +1038,7 @@ mod tests {
                 diff: &diff,
                 tag_exists: false,
                 trace: None,
+                test_cases: None,
             })
         };
         let held = run("open");
@@ -1018,6 +1059,7 @@ mod tests {
             diff: &diff,
             tag_exists: false,
             trace: None,
+            test_cases: None,
         });
         assert!(!all.iter().any(|g| g.name == "no-critical-risks"));
     }
