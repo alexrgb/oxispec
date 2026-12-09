@@ -292,11 +292,12 @@ pub fn scenario_status(
                 .map(|a| format!("{}.{a}", n.id))
         })
         .collect();
-    // A story or a rule has no scenarios: a test names the node itself.
+    // A story, a rule or a test case has no scenarios: a test names the node itself.
+    // spec: REQ-TESTCASE-0003
     let tested: BTreeSet<&str> = graph
         .nodes
         .iter()
-        .filter(|n| crate::trace::TESTED_TYPES.contains(&n.ty.as_str()))
+        .filter(|n| crate::trace::TESTED_TYPES.contains(&n.ty.as_str()) || n.ty == "test-case")
         .map(|n| n.id.as_str())
         .collect();
     let known = |id: &str| scenario_ids.contains(id) || tested.contains(id);
@@ -348,21 +349,84 @@ pub fn scenario_status(
         }
     }
 
+    // A test case passes its result on to what it verifies, as a test in code that names it
+    // would. A test case with no result yet adds nothing, but the target counts as named.
+    // spec: REQ-TESTCASE-0003
+    let cases: Vec<(&crate::node::Node, Status)> = graph
+        .nodes
+        .iter()
+        .filter(|n| n.ty == "test-case" && n.status.as_deref() != Some("retired"))
+        .filter_map(|n| {
+            let own = status_of(
+                seen.get(&n.id).map(Vec::as_slice),
+                named.contains_key(&n.id),
+            )?;
+            Some((n, own))
+        })
+        .collect();
+    for (case, own) in cases {
+        let targets = case
+            .links
+            .get("verifies")
+            .into_iter()
+            .flatten()
+            .flat_map(|t| crate::refs::expand_range(t).unwrap_or_else(|| vec![t.clone()]));
+        for target in targets {
+            let target = graph.canonical(&target);
+            let all: Vec<String> = match id::parse(&target) {
+                Some(p) if p.child.is_none() && !tested.contains(target.as_str()) => {
+                    of_node(p.base).into_iter().cloned().collect()
+                }
+                _ => vec![target],
+            };
+            for target in all.into_iter().filter(|t| known(t)) {
+                named.entry(target.clone()).or_default();
+                let outcome = match own {
+                    Status::Passing => Some(Outcome::Pass),
+                    Status::Failing => Some(Outcome::Fail),
+                    Status::Skipped => Some(Outcome::Skip),
+                    Status::NoResult => None,
+                };
+                if let Some(outcome) = outcome {
+                    seen.entry(target).or_default().push(outcome);
+                }
+            }
+        }
+    }
+
     let mut status = BTreeMap::new();
     for scenario in named.keys().chain(seen.keys()) {
-        let outcomes = seen.get(scenario).map(Vec::as_slice).unwrap_or_default();
-        let s = if outcomes.is_empty() {
-            Status::NoResult
-        } else if outcomes.contains(&Outcome::Fail) {
-            Status::Failing
-        } else if outcomes.contains(&Outcome::Pass) {
-            Status::Passing
-        } else {
-            Status::Skipped
-        };
-        status.insert(scenario.clone(), s);
+        if let Some(s) = status_of(seen.get(scenario).map(Vec::as_slice), true) {
+            status.insert(scenario.clone(), s);
+        }
     }
     status
+}
+
+/// The status of one scenario or node from the outcomes of its results, or none when nothing names
+/// it and no result belongs to it.
+fn status_of(outcomes: Option<&[Outcome]>, named: bool) -> Option<Status> {
+    let outcomes = outcomes.unwrap_or_default();
+    if outcomes.is_empty() {
+        return named.then_some(Status::NoResult);
+    }
+    Some(if outcomes.contains(&Outcome::Fail) {
+        Status::Failing
+    } else if outcomes.contains(&Outcome::Pass) {
+        Status::Passing
+    } else {
+        Status::Skipped
+    })
+}
+
+/// The state of a test case as ADR-0008 names it, from its status: `passed`, `failed` or
+/// `not run` (no result, or every result skipped). `blocked` comes with runs by hand.
+pub fn test_case_state(status: Option<Status>) -> &'static str {
+    match status {
+        Some(Status::Passing) => "passed",
+        Some(Status::Failing) => "failed",
+        _ => "not run",
+    }
 }
 
 /// The `[ID, ID]` groups of a test name, as a list `ID, ID` for the scanner.

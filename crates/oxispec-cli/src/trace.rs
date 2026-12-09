@@ -108,6 +108,19 @@ pub fn trace_command(
         .clone()
         .or_else(|| node.requirements.first().map(|r| r.name.clone()))
         .unwrap_or_default();
+    // spec: REQ-TESTCASE-0003
+    // The state of each test case, from the imported results; with none, every one is not run.
+    let statuses = results::load(root)?.map_or_else(Default::default, |found| {
+        results::scenario_status(&graph, &scan.annotations, &found)
+    });
+    let state_of = |id: &str| results::test_case_state(statuses.get(id).copied());
+    let is_case = |id: &str| graph.get(id).is_some_and(|n| n.ty == "test-case");
+    let state = (node.ty == "test-case").then(|| state_of(&node.id));
+    // A test case among the verifiers is shown with its state.
+    let place_with_state = |a: &Annotation| match a.node.as_deref().filter(|n| is_case(n)) {
+        Some(case) => format!("{}  {}", place(a), state_of(case)),
+        None => place(a),
+    };
 
     // Per scenario: the tests that name it, or the requirement as a whole.
     let mut scenarios = Vec::new();
@@ -130,6 +143,15 @@ pub fn trace_command(
             "id": node.id,
             "title": title,
             "status": node.status,
+            "state": state,
+            "test_cases": verifiers
+                .iter()
+                .chain(scenarios.iter().flat_map(|(_, _, t)| t.iter()))
+                .filter_map(|a| a.node.as_deref().filter(|n| is_case(n)))
+                .collect::<std::collections::BTreeSet<_>>()
+                .into_iter()
+                .map(|case| json!({"id": case, "state": state_of(case)}))
+                .collect::<Vec<_>>(),
             "implemented_by": implementers,
             "verified_by": verifiers,
             "scenarios": scenarios.iter().map(|(anchor, name, tests)| json!({
@@ -144,6 +166,9 @@ pub fn trace_command(
         node.id,
         node.status.as_deref().unwrap_or("no status")
     );
+    if let Some(state) = state {
+        outln!("state: {state}");
+    }
     outln!("implemented by:");
     if implementers.is_empty() {
         outln!("  nothing yet");
@@ -154,7 +179,7 @@ pub fn trace_command(
     if !verifiers.is_empty() {
         outln!("verified by:");
         for a in verifiers {
-            outln!("  {}", place(a));
+            outln!("  {}", place_with_state(a));
         }
     }
     outln!("scenarios:");
@@ -166,7 +191,7 @@ pub fn trace_command(
         if tests.is_empty() {
             outln!("  {label:<12} {name}: NOT VERIFIED");
         } else {
-            let places: Vec<String> = tests.iter().map(|a| place(a)).collect();
+            let places: Vec<String> = tests.iter().map(|a| place_with_state(a)).collect();
             outln!("  {label:<12} {name}: verified by {}", places.join(", "));
         }
     }
