@@ -122,6 +122,6 @@ Each test case with its state, how it is run and what it verifies. `--state` is 
 
 A retired test case gets none of them. W035 and W036 come from `coverage` because only it reads the code; they are warnings and do not make it fail.
 
-## What is not built yet
+## On the site and with agents
 
-The last step of ADR-0008: the skill `oxispec-write-test-cases` and the site pages for test cases, runs and plans.
+`oxispec site` gives each test case and run a page; a test case's page shows its state, and a plan's page a table of its test cases by what they verify, with their states and counts. A site built from the working tree reads the tests in code and the imported results; one built from a revision (`--at`, `--releases` for the tags) reads the runs only. The skill `oxispec-write-test-cases` proposes and writes test cases with the person ([agents.md](agents.md)). A walk through all of it is in the [guide](guide/test-cases.md).
