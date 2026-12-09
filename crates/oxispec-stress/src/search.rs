@@ -560,7 +560,7 @@ fn related_words(bin: &Path, root: &Path, langs: &[Language]) -> Result<()> {
 }
 
 /// Writes the project for `size` documents and returns the cases to ask.
-fn build(bin: &Path, root: &Path, size: usize) -> Result<Vec<Case>> {
+fn build(bin: &Path, root: &Path, size: usize, with_words: bool) -> Result<Vec<Case>> {
     fs::create_dir_all(root)?;
     let git = Command::new("git")
         .args(["init", "-q"])
@@ -733,7 +733,9 @@ fn build(bin: &Path, root: &Path, size: usize) -> Result<Vec<Case>> {
         }
     }
     written += similar;
-    related_words(bin, root, &langs)?;
+    if with_words {
+        related_words(bin, root, &langs)?;
+    }
     // The rest is filler, in every language in turn.
     let mut n = 0;
     while written < size {
@@ -828,10 +830,10 @@ fn median(mut v: Vec<f64>) -> f64 {
 }
 
 /// The figures of one size.
-fn measure(bin: &Path, size: usize, scratch: &Path, vectors: bool) -> Result<Value> {
+fn measure(bin: &Path, size: usize, scratch: &Path, opts: &Options) -> Result<Value> {
     let root = scratch.join(format!("p{size}"));
     let _ = fs::remove_dir_all(&root);
-    let cases = build(bin, &root, size)?;
+    let cases = build(bin, &root, size, opts.related_words)?;
     let first = time_only(bin, &root, "idle")?;
     let mut peak = first.rss.unwrap_or(0.0);
     let unchanged = median(
@@ -864,29 +866,25 @@ fn measure(bin: &Path, size: usize, scratch: &Path, vectors: bool) -> Result<Val
     let after = time_only(bin, &root, "idle")?;
     peak = peak.max(after.rss.unwrap_or(0.0));
     let mut times = Vec::new();
-    let mut cells: BTreeMap<String, (usize, usize, usize)> = BTreeMap::new();
+    let mut cells = Cells::new();
     for case in &cases {
         let (wall, v) = ask(bin, &root, &case.query, limit_of(case.kind))?;
         times.push(wall.as_secs_f64());
-        let paths: Vec<&str> = v["hits"]
-            .as_array()
-            .map(|h| h.iter().filter_map(|x| x["path"].as_str()).collect())
-            .unwrap_or_default();
-        let at = paths.iter().position(|p| p.contains(&case.want));
-        let cell = cells
-            .entry(format!("{}/{}", case.kind, case.lang))
-            .or_default();
-        cell.0 += 1;
-        cell.1 += usize::from(at.is_some());
-        cell.2 += usize::from(at == Some(0));
+        count(&mut cells, case, &v);
     }
     times.sort_by(|a, b| a.total_cmp(b));
     let p95 = times[(times.len() as f64 * 0.95) as usize];
     let index = dir_mb(&root.join(".oxispec/cache/search"));
     let found: usize = cells.values().map(|c| c.1).sum();
     let first_place: usize = cells.values().map(|c| c.2).sum();
-    let with_vectors = if vectors {
-        Some(measure_vectors(bin, &root, &cases, scratch)?)
+    let with_vectors = if opts.vectors || opts.model.is_some() {
+        Some(measure_vectors(
+            bin,
+            &root,
+            &cases,
+            scratch,
+            opts.model.as_deref(),
+        )?)
     } else {
         None
     };
@@ -903,22 +901,64 @@ fn measure(bin: &Path, size: usize, scratch: &Path, vectors: bool) -> Result<Val
         "query_p95_s": p95,
         "index_mb": index,
         "peak_mb": if peak > 0.0 { json!(peak) } else { Value::Null },
-        "cells": cells.iter().map(|(k, c)| (k.clone(), json!({"of": c.0, "found": c.1, "first": c.2}))).collect::<serde_json::Map<_, _>>(),
+        "cells": cells_json(&cells),
     }))
+}
+
+/// For each kind of query in a language: how many were asked, found, and found first.
+type Cells = BTreeMap<String, (usize, usize, usize)>;
+
+/// Adds the answer to one query to its cell.
+fn count(cells: &mut Cells, case: &Case, answer: &Value) {
+    let at = answer["hits"].as_array().and_then(|h| {
+        h.iter()
+            .position(|x| x["path"].as_str().is_some_and(|p| p.contains(&case.want)))
+    });
+    let cell = cells
+        .entry(format!("{}/{}", case.kind, case.lang))
+        .or_default();
+    cell.0 += 1;
+    cell.1 += usize::from(at.is_some());
+    cell.2 += usize::from(at == Some(0));
+}
+
+fn cells_json(cells: &Cells) -> Value {
+    Value::Object(
+        cells
+            .iter()
+            .map(|(k, c)| (k.clone(), json!({"of": c.0, "found": c.1, "first": c.2})))
+            .collect(),
+    )
 }
 
 const NO_SETTINGS: &str = "/no/such/oxispec-settings.yaml";
 
-/// With vectors made by the embedder of `embed`: how long they take to make, how much room they
-/// take, and what a search costs and finds when they are there. The embedder is a stand-in with no
-/// model, so what it finds says nothing about a model; the costs are the point.
-fn measure_vectors(bin: &Path, root: &Path, cases: &[Case], scratch: &Path) -> Result<Value> {
+/// With vectors: how long they take to make, how much room they take, and what a search costs and
+/// finds when they are there. With no `model` the embedder is `embed`, a stand-in with no model,
+/// so what it finds says nothing about a model and the costs are the point.
+fn measure_vectors(
+    bin: &Path,
+    root: &Path,
+    cases: &[Case],
+    scratch: &Path,
+    model: Option<&str>,
+) -> Result<Value> {
+    let (program, argument) = match model {
+        Some(_) => {
+            let name = format!("oxispec-embed{}", std::env::consts::EXE_SUFFIX);
+            let program = fs::canonicalize(bin.with_file_name(name))
+                .context("`--model` needs oxispec-embed next to the tested binary")?;
+            (program, "ollama")
+        }
+        None => (std::env::current_exe()?, "embed"),
+    };
     let settings = scratch.join("user-settings.yaml");
     fs::write(
         &settings,
         format!(
-            "embedding:\n  command: [\"{}\", \"embed\"]\n  model: hashed\n",
-            std::env::current_exe()?.display()
+            "embedding:\n  command: ['{}', {argument}]\n  model: '{}'\n",
+            program.display(),
+            model.unwrap_or("hashed")
         ),
     )?;
     // SAFETY: nothing else runs yet that reads the environment.
@@ -935,15 +975,14 @@ fn measure_vectors(bin: &Path, root: &Path, cases: &[Case], scratch: &Path) -> R
                 .collect::<Result<_>>()?,
         );
         let mut times = Vec::new();
-        let mut found = 0;
+        let mut cells = Cells::new();
         for case in cases {
             let (wall, v) = ask(bin, root, &case.query, limit_of(case.kind))?;
             times.push(wall.as_secs_f64());
-            found += usize::from(v["hits"].as_array().is_some_and(|h| {
-                h.iter()
-                    .any(|x| x["path"].as_str().is_some_and(|p| p.contains(&case.want)))
-            }));
+            count(&mut cells, case, &v);
         }
+        let found: usize = cells.values().map(|c| c.1).sum();
+        let first_place: usize = cells.values().map(|c| c.2).sum();
         times.sort_by(|a, b| a.total_cmp(b));
         Ok(json!({
             "make_s": made.wall.as_secs_f64(),
@@ -952,6 +991,9 @@ fn measure_vectors(bin: &Path, root: &Path, cases: &[Case], scratch: &Path) -> R
             "unchanged_s": unchanged,
             "query_p95_s": times[(times.len() as f64 * 0.95) as usize],
             "found": found,
+            "first_place": first_place,
+            "model": model,
+            "cells": cells_json(&cells),
         }))
     })();
     unsafe { std::env::set_var("OXISPEC_USER_CONFIG", NO_SETTINGS) };
@@ -1008,15 +1050,27 @@ fn print(report: &Value) {
     );
     if let Some(v) = report["vectors"].as_object() {
         println!(
-            "with vectors (no model, hashed trigrams): made in {:.1} s, {:.1} MB, nothing changed {:.3} s, query p95 {:.3} s, found {}",
+            "with vectors ({}): made in {:.1} s, {:.1} MB, nothing changed {:.3} s, query p95 {:.3} s, found {}, in first place {}",
+            v["model"].as_str().unwrap_or("no model, hashed trigrams"),
             v["make_s"].as_f64().unwrap_or(0.0),
             v["store_mb"].as_f64().unwrap_or(0.0),
             v["unchanged_s"].as_f64().unwrap_or(0.0),
             v["query_p95_s"].as_f64().unwrap_or(0.0),
-            v["found"]
+            v["found"],
+            v["first_place"]
         );
     }
-    let cells = report["cells"].as_object().cloned().unwrap_or_default();
+    println!("by words:");
+    print_cells(&report["cells"]);
+    if report["vectors"]["model"].is_string() {
+        println!("with vectors:");
+        print_cells(&report["vectors"]["cells"]);
+    }
+}
+
+/// The table of what was found, a row for each kind of query and a column for each language.
+fn print_cells(cells: &Value) {
+    let cells = cells.as_object().cloned().unwrap_or_default();
     let mut kinds: Vec<&str> = cells.keys().filter_map(|k| k.split('/').next()).collect();
     kinds.dedup();
     let codes: Vec<String> = languages().iter().map(|l| l.code.to_string()).collect();
@@ -1069,6 +1123,10 @@ pub struct Options {
     pub no_budget: bool,
     /// Also make vectors with a stand-in embedder and measure what a search costs with them.
     pub vectors: bool,
+    /// Make the vectors with this model of Ollama instead of the stand-in.
+    pub model: Option<String>,
+    /// Write the related words an agent would.
+    pub related_words: bool,
 }
 
 /// Runs the test. Returns the number of problems found.
@@ -1084,7 +1142,7 @@ pub fn run_all(bin: &Path, opts: &Options) -> Result<usize> {
     let mut reports = Vec::new();
     let mut problems = Vec::new();
     for &size in &opts.sizes {
-        let report = measure(bin, size, scratch.path(), opts.vectors)?;
+        let report = measure(bin, size, scratch.path(), opts)?;
         print(&report);
         if let Some(b) = &baseline {
             problems.extend(worse(&report, b));
