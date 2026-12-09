@@ -10371,6 +10371,32 @@ fn a_plan_lists_its_test_cases_with_their_states() {
     assert_eq!(v["plans"][0]["test_cases"]["runs"][0]["id"], id.as_str());
 }
 
+// verifies: REQ-TESTCASE-0007.S1
+#[test]
+fn the_site_shows_test_case_states_and_the_table_of_a_plan() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    let id = plan_with_results(p);
+    let out = run(p, &["site", "--out", "site"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let plan = fs::read_to_string(p.join("site/TP-0001.html")).unwrap();
+    for part in [
+        "1 passed, 0 failed, 1 blocked, 1 not run",
+        "US-CART-0003",
+        "TC-CART-0001",
+        "TC-CART-0002",
+        ">not run<",
+        ">passed<",
+    ] {
+        assert!(plan.contains(part), "{part} in {plan}");
+    }
+    let case = fs::read_to_string(p.join("site/TC-CART-0001.html")).unwrap();
+    assert!(
+        case.contains(&format!("state: passed (run {id})")),
+        "{case}"
+    );
+}
+
 // verifies: REQ-TESTCASE-0006.S1
 // verifies: REQ-TESTCASE-0006.S2
 #[test]

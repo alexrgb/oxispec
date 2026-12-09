@@ -160,6 +160,12 @@ pub const SKILLS: &[Skill] = &[
         body: include_str!("../skills/write-test-plan.md"),
     },
     Skill {
+        name: "oxispec-write-test-cases",
+        description: "Propose and write test cases for a story, a use case, a rule or a scenario: positive, negative and boundary cases with steps and expected results, linked to what they verify, each marked manual, automated or planned. Use when asked for test cases, QA scenarios, or how to test a story.",
+        requires: &["tests"],
+        body: include_str!("../skills/write-test-cases.md"),
+    },
+    Skill {
         name: "oxispec-review-security",
         description: "Review a feature, an API or a design for security with the OWASP API Security Top 10 or ASVS as the lens, and record what is found as risks for the person to rate and accept. Use when asked for a security review, a threat check, or whether an API is safe.",
         requires: &["risks"],

@@ -12,6 +12,7 @@ How to use the `oxispec` binary. Start with the first page, then take the one th
 | [Describing an API](writing-an-api.md) | Operations as requirements, an OpenAPI skeleton, and a check of the real file |
 | [Code and tests](trace-and-coverage.md) | Tie code and tests to requirements and see what is not covered |
 | [Moving from another tool](importing.md) | OpenSpec, Spec Kit, Kiro, plain markdown, a PRD or an OpenAPI file |
+| [Test cases, runs and plans](test-cases.md) | Test cases for stories, runs by hand, a plan carried out and its release gate |
 | [Checks in CI](ci-checks.md) | Fail pull requests on new problems, with reports |
 | [Releasing the specs](spec-releases.md) | Notes, a version, gates and a tag |
 | [Working with AI agents](working-with-agents.md) | Skills, and what an agent can do with them |

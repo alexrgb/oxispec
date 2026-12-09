@@ -59,6 +59,9 @@ pub struct SiteOptions<'a> {
     pub product_dirs: Vec<(String, String)>,
     /// Nodes of other products that link to a node of this one, by the ID of the node.
     pub foreign: HashMap<String, Vec<ForeignRef>>,
+    /// The state of each test case, from the tests in code and the runs by hand. `None` reads
+    /// the runs only, as for a revision whose test results were not imported.
+    pub states: Option<std::collections::BTreeMap<String, crate::results::Status>>,
 }
 
 /// A node of another product that links to a node of this one.
@@ -358,11 +361,69 @@ fn reverse_links(graph: &Graph) -> HashMap<&str, Vec<(&Node, &str)>> {
     map
 }
 
+/// The states of test cases, for their pages and those of plans.
+struct Tests<'a> {
+    states: &'a std::collections::BTreeMap<String, crate::results::Status>,
+    manual: &'a crate::testruns::Manual,
+}
+
+impl Tests<'_> {
+    fn state(&self, id: &str) -> &'static str {
+        crate::results::test_case_state(self.states.get(id).copied())
+    }
+}
+
+/// The test cases of a plan by what they verify, with their states and counts.
+// spec: REQ-TESTCASE-0007
+fn plan_section(graph: &Graph, options: &SiteOptions, plan: &Node, tests: &Tests) -> String {
+    let groups = crate::testruns::plan_groups(graph, plan);
+    if groups.is_empty() {
+        return String::new();
+    }
+    let mut counts: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+    for case in crate::testruns::plan_cases(graph, plan) {
+        *counts.entry(tests.state(&case.id)).or_default() += 1;
+    }
+    let summary = ["passed", "failed", "blocked", "not run"]
+        .iter()
+        .map(|s| format!("{} {s}", counts.get(s).copied().unwrap_or(0)))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let mut out = format!(
+        "<section class=\"links\"><h2>Test cases <span class=\"count\">{}</span></h2><table>",
+        escape(&summary)
+    );
+    for (target, cases) in &groups {
+        for (i, case) in cases.iter().enumerate() {
+            let state = tests.state(&case.id);
+            out.push_str(&format!(
+                "<tr><td>{}</td><td>{} {}</td><td>{}</td><td>{}</td></tr>",
+                if i == 0 {
+                    link_html(graph, options, target)
+                } else {
+                    String::new()
+                },
+                link_html(graph, options, &case.id),
+                escape(&title_of(case)),
+                escape(
+                    case.fields
+                        .get("automation")
+                        .map_or("manual", String::as_str)
+                ),
+                badge(&status_class(&state.replace(' ', "-")), state)
+            ));
+        }
+    }
+    out.push_str("</table></section>");
+    out
+}
+
 fn node_page(
     graph: &Graph,
     options: &SiteOptions,
     node: &Node,
     incoming: &HashMap<&str, Vec<(&Node, &str)>>,
+    tests: &Tests,
     text_of: &dyn Fn(&Node) -> Option<String>,
 ) -> String {
     let title = title_of(node);
@@ -378,6 +439,17 @@ fn node_page(
         body.push_str(&badge(&status_class(status), status));
     }
     let mut facts: Vec<(&str, String)> = Vec::new();
+    // spec: REQ-TESTCASE-0007
+    if node.ty == "test-case" {
+        let state = tests.state(&node.id);
+        facts.push((
+            "state",
+            match tests.manual.current.get(&node.id) {
+                Some(m) if state == m.result => format!("{state} (run {})", m.run),
+                _ => state.to_string(),
+            },
+        ));
+    }
     if let Some(owner) = &node.owner {
         facts.push(("owner", owner.clone()));
     }
@@ -444,6 +516,10 @@ fn node_page(
                 .map_or(text.clone(), |(_, body, _)| body.to_string()),
         };
         body.push_str(&format!("<article>{}</article>", markdown(graph, &text)));
+    }
+
+    if node.ty == "test-plan" {
+        body.push_str(&plan_section(graph, options, node, tests));
     }
 
     if !node.links.is_empty() {
@@ -543,6 +619,20 @@ pub fn render(
     text_of: &dyn Fn(&Node) -> Option<String>,
 ) -> Vec<Page> {
     let incoming = reverse_links(graph);
+    let computed;
+    let states = match &options.states {
+        Some(states) => states,
+        None => {
+            computed =
+                crate::results::scenario_status(graph, &[], &crate::results::Results::default());
+            &computed
+        }
+    };
+    let manual = crate::testruns::manual(graph);
+    let tests = Tests {
+        states,
+        manual: &manual,
+    };
     let mut pages = vec![Page {
         path: "index.html".into(),
         html: index_page(graph, options),
@@ -556,7 +646,7 @@ pub fn render(
         }
         pages.push(Page {
             path,
-            html: node_page(graph, options, node, &incoming, text_of),
+            html: node_page(graph, options, node, &incoming, &tests, text_of),
         });
     }
     pages

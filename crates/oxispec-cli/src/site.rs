@@ -111,6 +111,25 @@ fn guard_out(root: &Path, out: &Path) -> Result<()> {
 // spec: REQ-SITE-0001
 // spec: REQ-SITE-0002
 // spec: REQ-SITE-0003
+/// The states of test cases in the working tree, from the tests in code, the imported results
+/// and the runs. `None` without the `tests` module.
+// spec: REQ-TESTCASE-0007
+fn working_states(
+    root: &Path,
+    graph: &Graph,
+) -> Result<Option<std::collections::BTreeMap<String, oxispec_core::results::Status>>> {
+    let cfg = config::load(root)?;
+    if !cfg.has("tests") {
+        return Ok(None);
+    }
+    let scan = oxispec_core::trace::scan_tree_with(root, &cfg.trace)?;
+    Ok(Some(oxispec_core::results::scenario_status(
+        graph,
+        &scan.annotations,
+        &oxispec_core::results::load(root)?.unwrap_or_default(),
+    )))
+}
+
 pub fn site_command(root: &Path, args: &SiteArgs) -> Result<()> {
     config::load(root)?;
     guard_out(root, &args.out)?;
@@ -153,12 +172,17 @@ pub fn site_command(root: &Path, args: &SiteArgs) -> Result<()> {
             )
         }
     };
+    let states = match &args.at {
+        Some(_) => None,
+        None => working_states(root, &graph)?,
+    };
     let options = SiteOptions {
         title,
         revision,
         current: None,
         versions: Vec::new(),
         previous: None,
+        states,
         ..SiteOptions::default()
     };
     let pages = render(&graph, &options, &*text);
@@ -234,6 +258,7 @@ fn releases(root: &Path, args: &SiteArgs, title: &str) -> Result<()> {
         current: Some("latest".into()),
         versions: versions.clone(),
         previous,
+        states: working_states(root, &latest)?,
         ..SiteOptions::default()
     };
     let base = root.to_path_buf();
@@ -350,6 +375,7 @@ fn products_site(root: &Path, args: &SiteArgs, title: &str, nested: &[PathBuf]) 
             product: Some(dir.clone()),
             product_dirs: product_dirs.clone(),
             foreign,
+            states: working_states(path, &graphs[i]).unwrap_or(None),
             ..SiteOptions::default()
         };
         let base = path.clone();
