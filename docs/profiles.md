@@ -27,7 +27,7 @@ The elements of the architecture model have a profile each, so a project can ask
 
 ## Records of work
 
-A PRD, a test plan, a risk and a tech debt item have profiles too. Each type has a plain profile (`prd-standard`, `test-plan-standard`, `risk-standard`, `debt-standard`: the sections `new` writes today, none required) and one that requires sections: `one-pager` for PRDs (Problem, Goals, Non-goals, Success metrics), `ieee-829` for test plans (test items, features in and out of scope, approach, pass and fail criteria, environment), `treatment-plan` for risks (Description, Cause, Consequence, Mitigation) and `principal-and-interest` for debt (Description, Interest, Principal). Choose one with `--format` on `new prd`, `new test-plan`, `new risk` or `new debt`, or for every new node with `formats: prd: one-pager` in the config. The profile sets the sections only: the fields of the type (likelihood, impact, severity, owner and the rest) are always written. Once the config chooses a profile, `check` reports E028 for a node that lacks a required section.
+A PRD, a test plan, a test case, a risk and a tech debt item have profiles too. A test case has `steps` (Preconditions, Steps, Expected result, Test data, none required; statuses draft, ready and retired), see [test-cases.md](test-cases.md). Each type has a plain profile (`prd-standard`, `test-plan-standard`, `risk-standard`, `debt-standard`: the sections `new` writes today, none required) and one that requires sections: `one-pager` for PRDs (Problem, Goals, Non-goals, Success metrics), `ieee-829` for test plans (test items, features in and out of scope, approach, pass and fail criteria, environment), `treatment-plan` for risks (Description, Cause, Consequence, Mitigation) and `principal-and-interest` for debt (Description, Interest, Principal). Choose one with `--format` on `new prd`, `new test-plan`, `new risk` or `new debt`, or for every new node with `formats: prd: one-pager` in the config. The profile sets the sections only: the fields of the type (likelihood, impact, severity, owner and the rest) are always written. Once the config chooses a profile, `check` reports E028 for a node that lacks a required section.
 
 ## Fixing the documents of a project
 
@@ -53,7 +53,7 @@ profiles:
 | `type` | The node type it is for. Required. |
 | `sections` | Headings the node must have, at level 2 or 3 (`##` or `###`). Compared without regard to case. A heading inside a code block does not count. |
 | `optional` | Sections the template includes but `check` does not require. |
-| `fields` | Front matter fields that must be set and not empty: `status`, `owner`, `approved_by`, `approved_on`, `version`, `date` or `decision-makers`. |
+| `fields` | Front matter fields that must be set and not empty: `status`, `owner`, `approved_by`, `approved_on`, `version`, `date`, `decision-makers`, `automation` or `priority`. |
 | `optional_fields` | Fields the template includes but `check` does not require. `date` is written as today's date. |
 | `statuses` | The values `status` may take. The first one is what `new` writes. Empty means any. |
 | `description` | One line for `formats list`. |

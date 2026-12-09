@@ -365,8 +365,12 @@ pub fn coverage_command(root: &Path, options: &CoverageOptions) -> Result<ExitCo
     let below = options.fail_under.is_some_and(|min| {
         result.implemented_percent() < min || scenario_percent < min || node_percent < min
     });
-    let failed =
-        below || !result.findings.is_empty() || (options.require_pass && !failing.is_empty());
+    let failed = below
+        || result
+            .findings
+            .iter()
+            .any(|f| f.severity == oxispec_core::finding::Severity::Error)
+        || (options.require_pass && !failing.is_empty());
 
     if options.json {
         let out = json!({

@@ -349,6 +349,10 @@ Codes are stable. A code is never reused.
 | W031 | warning | Frontmatter has an `id` but no `type`, so the file is not a node. Add `type:`, or list the file under `ignore:`. When the project's other IDs with the same first part all have one type, the message names it |
 | W032 | warning | A node of a type declared under `types:` has no `status`, or one that the type's `statuses` does not list |
 | W033 | warning | A node of a type declared under `types:` has no field that the type's `fields` lists |
+| W034 | warning | A test case that is not retired verifies nothing (see [test-cases.md](test-cases.md)) |
+| W035 | warning | A test case is marked `automated`, but no test in code names it. Reported by `coverage` |
+| W036 | warning | A test case is marked `manual`, but a test in code names it. Reported by `coverage` |
+| W037 | warning | A test case has an `automation` that is not manual, automated or planned |
 | I001 | info | A link to another project is not checked. Shown with `--verbose`. A link `product:ID` to a project of the same workspace is checked, see [getting started](guide/getting-started.md#a-platform-and-the-products-that-depend-on-it). |
 | I002 | info | A claim says nothing that another claim does not already say. Shown with `--verbose`. |
 

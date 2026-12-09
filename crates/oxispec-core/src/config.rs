@@ -25,6 +25,7 @@ pub const KIND_DIRS: &[&str] = &[
     "machines",
     "debt",
     "test-plans",
+    "test-cases",
     "risks",
     "prd",
     "entities",

@@ -32,6 +32,12 @@ pub struct Frontmatter {
     pub likelihood: Option<String>,
     pub impact: Option<String>,
     pub review: Option<String>,
+    /// How a test case is run: `manual`, `automated` or `planned` (ADR-0008).
+    #[serde(default, deserialize_with = "scalar")]
+    pub automation: Option<String>,
+    /// How much a test case matters. Free text; a number is read as text.
+    #[serde(default, deserialize_with = "scalar")]
+    pub priority: Option<String>,
     #[serde(default)]
     pub links: BTreeMap<String, OneOrMany>,
     /// Other names the node answers to, such as the ID it had in another tool.
@@ -40,6 +46,25 @@ pub struct Frontmatter {
     pub title: Option<String>,
     /// The language the document is written in, such as `de`. Only search reads it.
     pub language: Option<String>,
+}
+
+/// A plain value as text, so that `priority: 1` reads as `"1"` and does not make the whole
+/// front matter unreadable.
+fn scalar<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Scalar {
+        Text(String),
+        Int(i64),
+        Float(f64),
+        Bool(bool),
+    }
+    Ok(Option::<Scalar>::deserialize(d)?.map(|s| match s {
+        Scalar::Text(t) => t,
+        Scalar::Int(i) => i.to_string(),
+        Scalar::Float(f) => f.to_string(),
+        Scalar::Bool(b) => b.to_string(),
+    }))
 }
 
 #[derive(Debug, Deserialize)]
@@ -234,6 +259,9 @@ impl Node {
 }
 
 // spec: REQ-TYPES-0001
+/// How a test case may be run (`automation:`), see ADR-0008.
+pub const AUTOMATIONS: &[&str] = &["manual", "automated", "planned"];
+
 /// Node types known to this version. Others get a warning, not an error,
 /// because later modules add types.
 pub const KNOWN_TYPES: &[&str] = &[

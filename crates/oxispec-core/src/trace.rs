@@ -505,11 +505,53 @@ pub fn resolved(graph: &Graph, annotations: &[Annotation]) -> Vec<Annotation> {
         .collect()
 }
 
+// spec: REQ-TESTCASE-0002
+/// What the tests in code say about the `automation` of test cases: one marked `automated` that
+/// no test in code names (W035), and one marked `manual` that a test in code names (W036). Only
+/// annotations in code count, not links between nodes. A retired test case is left alone.
+pub fn automation(graph: &Graph, annotations: &[Annotation]) -> Vec<Finding> {
+    let named: std::collections::HashSet<String> = resolved(graph, annotations)
+        .iter()
+        .filter(|a| a.kind == Kind::Verifies && a.node.is_none())
+        .map(|a| id::base_of(&a.target).to_string())
+        .collect();
+    let mut out = Vec::new();
+    for node in graph.nodes.iter().filter(|n| n.ty == "test-case") {
+        if node.status.as_deref() == Some("retired") {
+            continue;
+        }
+        let is_named = named.contains(&node.id);
+        let finding = match node.fields.get("automation").map(String::as_str) {
+            Some("automated") if !is_named => Finding::warning(
+                "W035",
+                format!(
+                    "test case {} is marked `automated`, but no test in code names it",
+                    node.id
+                ),
+            ),
+            Some("manual") if is_named => Finding::warning(
+                "W036",
+                format!(
+                    "test case {} is marked `manual`, but a test in code names it; it may be `automated` now",
+                    node.id
+                ),
+            ),
+            _ => continue,
+        };
+        let line = node.origin.as_ref().map_or(1, |o| o.line);
+        out.push(finding.at(&node.path, Some(line)).node(&node.id));
+    }
+    out
+}
+
 pub fn coverage(graph: &Graph, annotations: &[Annotation], status: Option<&str>) -> Coverage {
     let mut all = resolved(graph, annotations);
     all.extend(from_links(graph, false));
 
-    let mut result = Coverage::default();
+    let mut result = Coverage {
+        findings: automation(graph, annotations),
+        ..Coverage::default()
+    };
     let mut implemented = std::collections::HashSet::new();
     let mut verified = std::collections::HashSet::new();
     for a in &all {

@@ -16,6 +16,8 @@
 //! E025 to E027, W009, W010: the architecture model, see `architecture`
 //! W001 unknown node type  W004 unknown link kind    I001 external reference, not checked
 //! W032, W033: status or field of a type declared under `types:`, see `formats`
+//! W034 test case that verifies nothing  W037 test case with an unknown `automation`
+//! W035, W036: a test case's `automation` against the tests in code, see `trace::automation`
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -71,6 +73,9 @@ fn run_checks(graph: &Graph) -> Vec<Finding> {
         links(graph, node, &mut findings);
         if node.ty == "requirement" {
             requirements(node, &mut findings, normative);
+        }
+        if node.ty == "test-case" {
+            test_case(node, &mut findings);
         }
         if node.ty == "change" {
             change_set(node, &mut findings);
@@ -236,6 +241,44 @@ fn node_format(graph: &Graph, node: &Node, out: &mut Vec<Finding>) {
             Finding::warning("W001", format!("unknown node type {:?}", node.ty))
                 .at(&node.path, Some(1))
                 .node(&node.id),
+        );
+    }
+}
+
+// spec: REQ-TESTCASE-0002
+/// A test case that verifies nothing, or whose `automation` is not a known value. A retired test
+/// case is left alone.
+fn test_case(node: &Node, out: &mut Vec<Finding>) {
+    if node.status.as_deref() == Some("retired") {
+        return;
+    }
+    if node.links.get("verifies").is_none_or(Vec::is_empty) {
+        out.push(
+            Finding::warning(
+                "W034",
+                format!(
+                    "test case {} verifies nothing; add a `verifies` link",
+                    node.id
+                ),
+            )
+            .at(&node.path, Some(node.origin.as_ref().map_or(1, |o| o.line)))
+            .node(&node.id),
+        );
+    }
+    if let Some(value) = node.fields.get("automation")
+        && !crate::node::AUTOMATIONS.contains(&value.as_str())
+    {
+        out.push(
+            Finding::warning(
+                "W037",
+                format!(
+                    "test case {} has `automation: {value}`; it is one of {}",
+                    node.id,
+                    crate::node::AUTOMATIONS.join(", ")
+                ),
+            )
+            .at(&node.path, Some(node.origin.as_ref().map_or(1, |o| o.line)))
+            .node(&node.id),
         );
     }
 }
