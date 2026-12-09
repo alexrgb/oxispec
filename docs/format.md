@@ -29,7 +29,7 @@ The system MUST expire admin sessions after 15 minutes of inactivity.
 | Key | Meaning |
 |---|---|
 | `id` | Required. Never changes and is never reused. |
-| `type` | Required. `requirement`, `adr`, `decision`, `test-case`, `standard`, `api`, `state-machine`, `diagram`, `term`, `change`, `system`, `container`, `component`, `person`, `deployment-environment`, `release`, `debt`, `prd`, `risk`, `test-plan`, `entity`, `user-story`, `use-case`, `business-rule`, `open-question`, `threat`, `epic` or `statement`. Other types give a warning, because later modules add types. |
+| `type` | Required. `requirement`, `adr`, `decision`, `test-case`, `standard`, `api`, `state-machine`, `diagram`, `term`, `change`, `system`, `container`, `component`, `person`, `deployment-environment`, `release`, `debt`, `prd`, `risk`, `test-plan`, `entity`, `user-story`, `use-case`, `business-rule`, `open-question`, `threat`, `epic`, `statement` or `test-run`. Other types give a warning, because later modules add types. |
 | `status` | Optional, free text for now, for example `draft` or `accepted`. |
 | `owner` | Optional, free text for now. |
 | `approved_by`, `approved_on` | Set on [change sets](#change-sets) when they are approved. A name, and a date as `YYYY-MM-DD`. |
@@ -86,6 +86,7 @@ oxispec link REQ-AUTH-0001 decided-by ADR-0001
 | `supersedes` | This node replaces that one. Cycles are errors. |
 | `refines` | This node adds detail to that one |
 | `relates-to` | The neutral kind: the two are connected and nothing more is said. Use a more exact kind when one fits |
+| `runs` | A run of test cases carries out a test plan (see [test-cases.md](test-cases.md)) |
 | `governed-by` | This node follows that standard |
 | `describes` | This diagram or document describes that node |
 | `overrides` | This node deliberately overrides that one |
@@ -316,6 +317,10 @@ Codes are stable. A code is never reused.
 | E040 | error | A test plan has a status or date that is not valid (see [test-plans.md](test-plans.md)) |
 | E041 | error | An entity block cannot be read, has no name, or shares its name with another entity (see [entities.md](entities.md)) |
 | E042 | error | An alias is not a valid ID, is the ID of another node, or is an alias of two nodes |
+| E043 | error | A run of test cases has no `run_by`, the person who ran it (see [test-cases.md](test-cases.md)) |
+| E044 | error | A run of test cases has a status that is not `running` or `done` |
+| E045 | error | A row of a run names an ID that is not a test case |
+| E046 | error | A row of a run has a result that is not `passed`, `failed` or `blocked` |
 | W001 | warning | Unknown node type |
 | W002 | warning | Frontmatter is not valid YAML, so the file was skipped. The finding is at the line of the error and says when a value needs quotes (a title with `: ` in it) |
 | W003 | warning | A file could not be read |
@@ -353,6 +358,7 @@ Codes are stable. A code is never reused.
 | W035 | warning | A test case is marked `automated`, but no test in code names it. Reported by `coverage` |
 | W036 | warning | A test case is marked `manual`, but a test in code names it. Reported by `coverage` |
 | W037 | warning | A test case has an `automation` that is not manual, automated or planned |
+| W038 | warning | A run that was `done` has rows that changed in a later commit. Reported by `diff` and `ci` |
 | I001 | info | A link to another project is not checked. Shown with `--verbose`. A link `product:ID` to a project of the same workspace is checked, see [getting started](guide/getting-started.md#a-platform-and-the-products-that-depend-on-it). |
 | I002 | info | A claim says nothing that another claim does not already say. Shown with `--verbose`. |
 

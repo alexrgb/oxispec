@@ -4,7 +4,7 @@ Written by `oxispec docs reference` from the program itself. Do not edit it by h
 
 Every command also accepts `--root <ROOT>` (the project folder; default: the nearest parent with `.oxispec/config.yaml`), `--no-cache` (do not read or write the local index) and `--help`.
 
-Commands: [`init`](#oxispec-init), [`onboard`](#oxispec-onboard), [`products`](#oxispec-products), [`move-docs`](#oxispec-move-docs), [`languages`](#oxispec-languages), [`modules`](#oxispec-modules), [`new`](#oxispec-new), [`change`](#oxispec-change), [`release`](#oxispec-release), [`agents`](#oxispec-agents), [`status`](#oxispec-status), [`connect`](#oxispec-connect), [`context`](#oxispec-context), [`claims`](#oxispec-claims), [`architecture`](#oxispec-architecture), [`machine`](#oxispec-machine), [`mcp`](#oxispec-mcp), [`serve`](#oxispec-serve), [`search-words`](#oxispec-search-words), [`api`](#oxispec-api), [`test-plan`](#oxispec-test-plan), [`risks`](#oxispec-risks), [`entities`](#oxispec-entities), [`debt`](#oxispec-debt), [`compliance`](#oxispec-compliance), [`docs`](#oxispec-docs), [`adr`](#oxispec-adr), [`import`](#oxispec-import), [`formats`](#oxispec-formats), [`token`](#oxispec-token), [`link`](#oxispec-link), [`check`](#oxispec-check), [`ci`](#oxispec-ci), [`site`](#oxispec-site), [`trace`](#oxispec-trace), [`suspect`](#oxispec-suspect), [`confirm`](#oxispec-confirm), [`results`](#oxispec-results), [`coverage`](#oxispec-coverage), [`search`](#oxispec-search), [`history`](#oxispec-history), [`rollback`](#oxispec-rollback), [`tag`](#oxispec-tag), [`diff`](#oxispec-diff), [`index`](#oxispec-index), [`list`](#oxispec-list), [`set-status`](#oxispec-set-status), [`read`](#oxispec-read), [`show`](#oxispec-show)
+Commands: [`init`](#oxispec-init), [`onboard`](#oxispec-onboard), [`products`](#oxispec-products), [`move-docs`](#oxispec-move-docs), [`languages`](#oxispec-languages), [`modules`](#oxispec-modules), [`new`](#oxispec-new), [`change`](#oxispec-change), [`release`](#oxispec-release), [`agents`](#oxispec-agents), [`status`](#oxispec-status), [`connect`](#oxispec-connect), [`context`](#oxispec-context), [`claims`](#oxispec-claims), [`architecture`](#oxispec-architecture), [`machine`](#oxispec-machine), [`mcp`](#oxispec-mcp), [`serve`](#oxispec-serve), [`search-words`](#oxispec-search-words), [`api`](#oxispec-api), [`test-plan`](#oxispec-test-plan), [`test-run`](#oxispec-test-run), [`risks`](#oxispec-risks), [`entities`](#oxispec-entities), [`debt`](#oxispec-debt), [`compliance`](#oxispec-compliance), [`docs`](#oxispec-docs), [`adr`](#oxispec-adr), [`import`](#oxispec-import), [`formats`](#oxispec-formats), [`token`](#oxispec-token), [`link`](#oxispec-link), [`check`](#oxispec-check), [`ci`](#oxispec-ci), [`site`](#oxispec-site), [`trace`](#oxispec-trace), [`suspect`](#oxispec-suspect), [`confirm`](#oxispec-confirm), [`results`](#oxispec-results), [`coverage`](#oxispec-coverage), [`search`](#oxispec-search), [`history`](#oxispec-history), [`rollback`](#oxispec-rollback), [`tag`](#oxispec-tag), [`diff`](#oxispec-diff), [`index`](#oxispec-index), [`list`](#oxispec-list), [`set-status`](#oxispec-set-status), [`read`](#oxispec-read), [`show`](#oxispec-show)
 
 ## `oxispec init`
 
@@ -634,6 +634,52 @@ Usage: oxispec test-plan [OPTIONS] [ID]
 - `<ID>`: Only this plan.
 - `--strict`: Exit 1 when an approved plan has a gap.
 - `--json`
+
+## `oxispec test-run`
+
+Runs of test cases by hand: start one, record each result, mark it done. Only a person records a result; an agent runs tests in code and imports their results instead
+
+```text
+Usage: oxispec test-run [OPTIONS] <COMMAND>
+```
+
+Subcommands: `start`, `record`, `done`
+
+### `oxispec test-run start`
+
+Write a run under test-runs/ with the test cases to run and no results: those of a plan, or every test case that is not automated or retired
+
+```text
+Usage: oxispec test-run start [OPTIONS]
+```
+
+- `--plan <PLAN>`: The test plan it carries out; becomes a `runs` link.
+- `--title <TITLE>`
+- `--environment <ENVIRONMENT>`: Where it is run, such as staging.
+- `--by <BY>`: Who runs it. Default: git user.name.
+
+### `oxispec test-run record`
+
+Record the result of one test case: passed, failed or blocked (blocked needs --note)
+
+```text
+Usage: oxispec test-run record [OPTIONS] <RUN> <TEST_CASE> <RESULT>
+```
+
+- `<RUN>`
+- `<TEST_CASE>`
+- `<RESULT>`
+- `--note <NOTE>`
+
+### `oxispec test-run done`
+
+Mark a run done; from then on it is a record
+
+```text
+Usage: oxispec test-run done [OPTIONS] <RUN>
+```
+
+- `<RUN>`
 
 ## `oxispec risks`
 

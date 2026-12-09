@@ -262,6 +262,8 @@ pub enum Status {
     Skipped,
     /// A test names the scenario, but no result matches it.
     NoResult,
+    /// A test case that a person could not run, and said why (ADR-0008). Only a test case has it.
+    Blocked,
 }
 
 /// Per scenario and per tested node, from the annotations and the results. A
@@ -352,19 +354,35 @@ pub fn scenario_status(
     // A test case passes its result on to what it verifies, as a test in code that names it
     // would. A test case with no result yet adds nothing, but the target counts as named.
     // spec: REQ-TESTCASE-0003
+    // A test case marked `automated` takes its result from the tests in code; any other takes it
+    // from the latest run by hand that holds a current one, else from the tests in code.
+    // spec: REQ-TESTRUN-0002
+    let manual = crate::testruns::manual(graph);
     let cases: Vec<(&crate::node::Node, Status)> = graph
         .nodes
         .iter()
         .filter(|n| n.ty == "test-case" && n.status.as_deref() != Some("retired"))
         .filter_map(|n| {
-            let own = status_of(
+            let from_code = status_of(
                 seen.get(&n.id).map(Vec::as_slice),
                 named.contains_key(&n.id),
-            )?;
+            );
+            let by_hand = manual.current.get(&n.id).map(|r| match r.result.as_str() {
+                "passed" => Status::Passing,
+                "failed" => Status::Failing,
+                _ => Status::Blocked,
+            });
+            let own = if n.fields.get("automation").map(String::as_str) == Some("automated") {
+                from_code
+            } else {
+                by_hand.or(from_code)
+            }?;
             Some((n, own))
         })
         .collect();
+    let mut own_status: Vec<(String, Status)> = Vec::new();
     for (case, own) in cases {
+        own_status.push((case.id.clone(), own));
         let targets = case
             .links
             .get("verifies")
@@ -385,7 +403,7 @@ pub fn scenario_status(
                     Status::Passing => Some(Outcome::Pass),
                     Status::Failing => Some(Outcome::Fail),
                     Status::Skipped => Some(Outcome::Skip),
-                    Status::NoResult => None,
+                    Status::NoResult | Status::Blocked => None,
                 };
                 if let Some(outcome) = outcome {
                     seen.entry(target).or_default().push(outcome);
@@ -400,6 +418,8 @@ pub fn scenario_status(
             status.insert(scenario.clone(), s);
         }
     }
+    // A test case keeps its own status, which may come from a run by hand.
+    status.extend(own_status);
     status
 }
 
@@ -419,12 +439,13 @@ fn status_of(outcomes: Option<&[Outcome]>, named: bool) -> Option<Status> {
     })
 }
 
-/// The state of a test case as ADR-0008 names it, from its status: `passed`, `failed` or
-/// `not run` (no result, or every result skipped). `blocked` comes with runs by hand.
+/// The state of a test case as ADR-0008 names it, from its status: `passed`, `failed`, `blocked`
+/// or `not run` (no current result, or every result skipped).
 pub fn test_case_state(status: Option<Status>) -> &'static str {
     match status {
         Some(Status::Passing) => "passed",
         Some(Status::Failing) => "failed",
+        Some(Status::Blocked) => "blocked",
         _ => "not run",
     }
 }

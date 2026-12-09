@@ -380,6 +380,7 @@ fn sourced_node(
             end_line,
         }),
         fields: BTreeMap::new(),
+        runs: Vec::new(),
     }
 }
 

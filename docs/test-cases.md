@@ -54,11 +54,52 @@ A test case has one state, computed and never written down:
 |---|---|
 | `passed` | every imported result of the tests in code that name it passed |
 | `failed` | one of them failed |
-| `not run` | no test names it, no result was imported for one that does, or every result was skipped |
+| `blocked` | a person could not run it and said why, in a run by hand |
+| `not run` | no current result: no test names it, no result was imported for one that does, every result was skipped, or the result in a run is old |
 
-The results come from `oxispec results import` ([trace.md](trace.md)), as for scenarios. `oxispec trace TC-CART-0001` prints `state: passed`, and `trace` of what it verifies lists the test case with its state.
+A test case marked `automated` takes its result from the tests in code, imported with `oxispec results import` ([trace.md](trace.md)), as scenarios do. Any other test case takes it from its latest current result in a run by hand (below), and else from the tests in code. `oxispec trace TC-CART-0001` prints `state: passed`, and `trace` of what it verifies lists the test case with its state.
 
 The state passes on to what the test case verifies. Under `coverage --require-pass`, a story, a use case, a rule, a statement or a scenario verified by a test case is passing when the test case is `passed` and failing when it is `failed`, as if the test in code named it directly. So a story that was listed as verified only by a link is now passing or failing by its test case. A test case that verifies a requirement as a whole passes its state to each scenario of it. The same states reach the release gate on failing tests and `oxispec test-plan`.
+
+## Runs by hand
+
+A run of test cases by hand is a file under `oxispec/test-runs/`, of type `test-run`, kept in git with the history:
+
+```sh
+oxispec test-run start --plan TP-0001 --environment staging
+# created RUN-2026-12-09-01 (oxispec/test-runs/run-2026-12-09-01.md)
+oxispec test-run record RUN-2026-12-09-01 TC-CART-0001 passed
+oxispec test-run record RUN-2026-12-09-01 TC-CART-0002 blocked --note "staging has no payment sandbox"
+oxispec test-run done RUN-2026-12-09-01
+```
+
+```markdown
+---
+id: RUN-2026-12-09-01
+type: test-run
+status: running              # running, done
+run_by: Ana                  # --by, else git user.name
+date: 2026-12-09
+commit: 3ed9481              # what was tested
+environment: staging
+links:
+  runs: [TP-0001]            # the plan it carries out
+---
+# RUN-2026-12-09-01: Run of TP-0001
+
+| Test case | Result | Note | Hash |
+|---|---|---|---|
+| TC-CART-0001 | passed | | 8537c5dc5ca6 |
+| TC-CART-0002 | blocked | staging has no payment sandbox | ca9227a8e48e |
+```
+
+- `start` lists the test cases to run: with `--plan`, those that verify what the plan `covers` and those it covers by name; without, every test case. Those marked `automated` or `retired` are left out.
+- `record` fills the row of a test case, or adds one: the result (`passed`, `failed`, `blocked`; `blocked` needs `--note`), the note and the hash.
+- The hash is of the text of the test case and of each node it verifies. A result is current while they are unchanged; once one of them changes, the result is old and the test case is `not run` again, and `trace` says which run holds the old result. Editing a test case after a run asks for the run again. A row with no hash is never current.
+- A person may edit the table by hand. `check` reports a run with no `run_by` (E043), a status other than running or done (E044), a row that names something that is not a test case (E045) and a result it does not know (E046).
+- `done` closes the run: `record` refuses it from then on, and `diff` and `ci` warn (W038) when the rows of a run that was done change in a later commit. Start a new run instead.
+
+Only a person records a result of a test run by hand. The MCP server has no tool that starts or records a run. An agent writes test cases, runs tests in code and imports their results, and never records the result of a test it did not run in code. The command line cannot tell a person from an agent, so this rests on the skill and on review of the run file, as approval does.
 
 ## Checks
 
@@ -73,4 +114,4 @@ A retired test case gets none of them. W035 and W036 come from `coverage` becaus
 
 ## What is not built yet
 
-The steps of ADR-0008 after the second: the state `blocked`, a result for a test case run by hand, which is still `not run`, runs by hand in `oxispec/test-runs/`, plans with their test cases, `test-case list`, the release gate `test-cases-run`, the skill and the site pages.
+The steps of ADR-0008 after the third: plans with their test cases and states, `test-case list`, the release gate `test-cases-run`, the skill and the site pages.

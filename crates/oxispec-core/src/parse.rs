@@ -523,6 +523,7 @@ pub fn parse_file_text(path: &Path, text: &str) -> (Option<Node>, Vec<Finding>) 
     } else {
         Vec::new()
     };
+    let ty_is_run = ty == "test-run";
     let tasks = if ty == "change" {
         parse_tasks(body, consumed)
     } else {
@@ -583,10 +584,21 @@ pub fn parse_file_text(path: &Path, text: &str) -> (Option<Node>, Vec<Finding>) 
         body_hash: blake3::hash(body.as_bytes()).to_hex().to_string(),
         origin: None,
         // spec: REQ-TESTCASE-0001
-        fields: [("automation", fm.automation), ("priority", fm.priority)]
-            .into_iter()
-            .filter_map(|(k, v)| Some((k.to_string(), v.filter(|v| !v.trim().is_empty())?)))
-            .collect(),
+        runs: if ty_is_run {
+            crate::testruns::rows(body, consumed + 1)
+        } else {
+            Vec::new()
+        },
+        fields: [
+            ("automation", fm.automation),
+            ("priority", fm.priority),
+            ("run_by", fm.run_by),
+            ("commit", fm.commit),
+            ("environment", fm.environment),
+        ]
+        .into_iter()
+        .filter_map(|(k, v)| Some((k.to_string(), v.filter(|v| !v.trim().is_empty())?)))
+        .collect(),
     };
     (Some(node), Vec::new())
 }

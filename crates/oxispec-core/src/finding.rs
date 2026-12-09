@@ -211,6 +211,19 @@ pub const CODES: &[(&str, &str)] = &[
         "E042",
         "An alias is not a valid ID, is the ID of another node, or is an alias of two nodes",
     ),
+    ("E043", "A run of test cases has no `run_by`"),
+    (
+        "E044",
+        "A run of test cases has a status that is not running or done",
+    ),
+    (
+        "E045",
+        "A run of test cases names an ID that is not a test case",
+    ),
+    (
+        "E046",
+        "A run of test cases gives a result that is not passed, failed or blocked",
+    ),
     (
         "W012",
         "A decision is superseded by another, but its status still says it is in force",
@@ -291,6 +304,10 @@ pub const CODES: &[(&str, &str)] = &[
         "W037",
         "A test case has an `automation` that is not manual, automated or planned",
     ),
+    (
+        "W038",
+        "A run of test cases that was done has rows that changed in a later commit",
+    ),
     ("I001", "A link to another project is not checked"),
     (
         "I002",
@@ -328,6 +345,8 @@ mod tests {
             include_str!("index.rs"),
             include_str!("trace.rs"),
             include_str!("suspect.rs"),
+            include_str!("testruns.rs"),
+            include_str!("diff.rs"),
         ];
         let docs = include_str!("../../../docs/format.md");
         let known: Vec<&str> = CODES.iter().map(|(c, _)| *c).collect();

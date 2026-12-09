@@ -50,6 +50,7 @@ mod setstatus;
 mod site;
 mod status;
 mod testplan;
+mod testruns;
 mod trace;
 
 #[derive(Parser)]
@@ -301,6 +302,12 @@ enum Command {
         strict: bool,
         #[arg(long)]
         json: bool,
+    },
+    /// Runs of test cases by hand: start one, record each result, mark it done. Only a person
+    /// records a result; an agent runs tests in code and imports their results instead
+    TestRun {
+        #[command(subcommand)]
+        action: TestRunAction,
     },
     /// The risk register, the most serious and the oldest first
     #[command(args_conflicts_with_subcommands = true)]
@@ -906,6 +913,35 @@ enum ElementKind {
 }
 
 #[derive(Subcommand)]
+enum TestRunAction {
+    /// Write a run under test-runs/ with the test cases to run and no results: those of a plan,
+    /// or every test case that is not automated or retired
+    Start {
+        /// The test plan it carries out; becomes a `runs` link
+        #[arg(long)]
+        plan: Option<String>,
+        #[arg(long)]
+        title: Option<String>,
+        /// Where it is run, such as staging
+        #[arg(long)]
+        environment: Option<String>,
+        /// Who runs it. Default: git user.name
+        #[arg(long)]
+        by: Option<String>,
+    },
+    /// Record the result of one test case: passed, failed or blocked (blocked needs --note)
+    Record {
+        run: String,
+        test_case: String,
+        result: String,
+        #[arg(long)]
+        note: Option<String>,
+    },
+    /// Mark a run done; from then on it is a record
+    Done { run: String },
+}
+
+#[derive(Subcommand)]
 enum NewKind {
     /// A requirement with one scenario, for example: new requirement auth "Admin session timeout"
     Requirement {
@@ -1453,6 +1489,51 @@ fn run(cli: Cli) -> Result<ExitCode> {
                     api::index(&root, openapi.as_deref(), json, cache)?
                 }
                 ApiAction::Search { query, top, json } => api::search(&root, &query, top, json)?,
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::TestRun { action } => {
+            let root = project_root(cli.root.as_deref())?;
+            let cfg = config::load(&root)?;
+            require_module(&cfg, "tests")?;
+            match action {
+                TestRunAction::Start {
+                    plan,
+                    title,
+                    environment,
+                    by,
+                } => {
+                    let (id, rel) = testruns::start(
+                        &root,
+                        &testruns::Start {
+                            plan: plan.as_deref(),
+                            title: title.as_deref(),
+                            environment: environment.as_deref(),
+                            by: by.as_deref(),
+                        },
+                        cache,
+                    )?;
+                    outln!("created {id} ({})", rel.display());
+                }
+                TestRunAction::Record {
+                    run,
+                    test_case,
+                    result,
+                    note,
+                } => outln!(
+                    "{}",
+                    testruns::record(
+                        &root,
+                        &testruns::Record {
+                            run: &run,
+                            test_case: &test_case,
+                            result: &result,
+                            note: note.as_deref(),
+                        },
+                        cache,
+                    )?
+                ),
+                TestRunAction::Done { run } => outln!("{}", testruns::done(&root, &run, cache)?),
             }
             Ok(ExitCode::SUCCESS)
         }

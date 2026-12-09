@@ -94,6 +94,7 @@ pub mod styles;
 pub mod suspect;
 pub mod symbol;
 pub mod testplan;
+pub mod testruns;
 pub mod trace;
 pub mod vectors;
 
