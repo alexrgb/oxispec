@@ -5412,9 +5412,9 @@ fn the_help_of_new_and_formats_list_name_every_known_type() {
         .lines()
         .find(|l| l.starts_with("Types with no profile"))
         .unwrap_or_else(|| panic!("{}", list.stdout));
-    assert!(bare.contains("test-case"), "{bare}");
+    assert!(bare.contains("decision"), "{bare}");
     assert!(
-        !bare.contains("user-story"),
+        !bare.contains("user-story") && !bare.contains("test-case"),
         "a type with a profile: {bare}"
     );
 
@@ -5426,7 +5426,10 @@ fn the_help_of_new_and_formats_list_name_every_known_type() {
         .iter()
         .filter_map(|t| t.as_str())
         .collect();
-    assert!(bare.contains(&"test-case"), "{bare:?}");
+    assert!(
+        bare.contains(&"decision") && !bare.contains(&"test-case"),
+        "{bare:?}"
+    );
 }
 
 // verifies: REQ-FORMAT-PROFILES-0001.S2
@@ -10012,6 +10015,175 @@ fn a_revision_is_read_with_the_declared_types_of_now() {
     let out = run(p, &["diff", "HEAD"]);
     assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
     assert!(out.stdout.contains("0 new, 0 fixed"), "{}", out.stdout);
+}
+
+fn cart_project(p: &Path) {
+    assert_eq!(run(p, &["init", "--preset", "standard"]).code, 0);
+    fs::create_dir_all(p.join("oxispec/stories")).unwrap();
+    fs::write(
+        p.join("oxispec/stories/us.md"),
+        "---\nid: US-CART-0003\ntype: user-story\nstatus: accepted\n---\n# US-CART-0003: Remove an item\n",
+    )
+    .unwrap();
+}
+
+// verifies: REQ-TESTCASE-0001.S1
+// verifies: REQ-TESTCASE-0001.S2
+#[test]
+fn new_test_case_writes_steps_and_a_verifies_link() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    cart_project(p);
+    let out = run(
+        p,
+        &[
+            "new",
+            "test-case",
+            "Remove an item",
+            "--verifies",
+            "US-CART-0003",
+            "--priority",
+            "high",
+        ],
+    );
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(out.stdout.contains("TC-CART-0001"), "{}", out.stdout);
+    let text =
+        fs::read_to_string(p.join("oxispec/test-cases/cart-0001-remove-an-item.md")).unwrap();
+    for part in [
+        "type: test-case",
+        "status: draft",
+        "automation: manual",
+        "priority: high",
+        "verifies: [US-CART-0003]",
+        "## Preconditions",
+        "## Steps",
+        "## Expected result",
+        "## Test data",
+    ] {
+        assert!(text.contains(part), "{part} in {text}");
+    }
+    let out = run(p, &["check"]);
+    assert!(
+        out.stdout.contains("0 errors, 0 warnings"),
+        "{}",
+        out.stdout
+    );
+    let out = run(p, &["new", "test-case", "X", "--verifies", "US-NOPE-0001"]);
+    assert_ne!(out.code, 0);
+    assert!(out.stderr.contains("US-NOPE-0001"), "{}", out.stderr);
+    let out = run(p, &["new", "test-case", "X", "--automation", "sometimes"]);
+    assert_ne!(out.code, 0);
+    assert!(
+        out.stderr.contains("manual, automated, planned"),
+        "{}",
+        out.stderr
+    );
+    assert_eq!(
+        fs::read_dir(p.join("oxispec/test-cases")).unwrap().count(),
+        1
+    );
+}
+
+// verifies: REQ-TESTCASE-0001.S3
+// verifies: REQ-TESTCASE-0001.S4
+#[test]
+fn the_steps_profile_and_a_priority_that_is_a_number() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    cart_project(p);
+    let out = run(p, &["formats", "list"]);
+    assert!(out.stdout.contains("steps"), "{}", out.stdout);
+    let out = run(
+        p,
+        &[
+            "new",
+            "test-case",
+            "Via profile",
+            "--verifies",
+            "US-CART-0003",
+            "--format",
+            "steps",
+        ],
+    );
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let path = p.join("oxispec/test-cases/cart-0001-via-profile.md");
+    let text = fs::read_to_string(&path).unwrap();
+    assert!(text.contains("## Expected result"), "{text}");
+    fs::write(
+        &path,
+        text.replace("automation: manual", "automation: manual\npriority: 1"),
+    )
+    .unwrap();
+    let out = run(p, &["show", "TC-CART-0001"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(out.stdout.contains("priority: 1"), "{}", out.stdout);
+}
+
+// verifies: REQ-TESTCASE-0002.S1
+// verifies: REQ-TESTCASE-0002.S2
+#[test]
+fn a_test_case_that_verifies_nothing_or_has_an_unknown_automation_warns() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    cart_project(p);
+    fs::create_dir_all(p.join("oxispec/test-cases")).unwrap();
+    fs::write(
+        p.join("oxispec/test-cases/a.md"),
+        "---\nid: TC-CART-0001\ntype: test-case\nstatus: ready\nautomation: sometimes\n---\n# TC-CART-0001: A\n",
+    )
+    .unwrap();
+    fs::write(
+        p.join("oxispec/test-cases/b.md"),
+        "---\nid: TC-CART-0002\ntype: test-case\nstatus: retired\n---\n# TC-CART-0002: B\n",
+    )
+    .unwrap();
+    let out = run(p, &["check"]);
+    assert_eq!(out.code, 0, "{}", out.stdout);
+    assert_eq!(out.stdout.matches("W034").count(), 1, "{}", out.stdout);
+    assert!(
+        out.stdout.contains("TC-CART-0001 verifies nothing"),
+        "{}",
+        out.stdout
+    );
+    assert!(out.stdout.contains("W037"), "{}", out.stdout);
+}
+
+// verifies: REQ-TESTCASE-0002.S3
+#[test]
+fn coverage_compares_automation_with_the_tests_in_code() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    cart_project(p);
+    for (title, automation) in [("Named", "manual"), ("Not named", "automated")] {
+        let out = run(
+            p,
+            &[
+                "new",
+                "test-case",
+                title,
+                "--verifies",
+                "US-CART-0003",
+                "--automation",
+                automation,
+            ],
+        );
+        assert_eq!(out.code, 0, "{}", out.stderr);
+    }
+    fs::create_dir_all(p.join("src")).unwrap();
+    fs::write(p.join("src/a.rs"), "// verifies: TC-CART-0001\nfn t() {}\n").unwrap();
+    let out = run(p, &["coverage"]);
+    assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
+    assert!(
+        out.stdout.contains("W036") && out.stdout.contains("TC-CART-0001"),
+        "{}",
+        out.stdout
+    );
+    assert!(
+        out.stdout.contains("W035") && out.stdout.contains("TC-CART-0002"),
+        "{}",
+        out.stdout
+    );
 }
 
 // verifies: REQ-TRACE-0002.S4

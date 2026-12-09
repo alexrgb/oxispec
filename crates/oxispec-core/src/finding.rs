@@ -278,6 +278,19 @@ pub const CODES: &[(&str, &str)] = &[
         "W033",
         "A node of a type declared under `types:` has no field that the type lists",
     ),
+    ("W034", "A test case verifies nothing"),
+    (
+        "W035",
+        "A test case is marked `automated`, but no test in code names it",
+    ),
+    (
+        "W036",
+        "A test case is marked `manual`, but a test in code names it",
+    ),
+    (
+        "W037",
+        "A test case has an `automation` that is not manual, automated or planned",
+    ),
     ("I001", "A link to another project is not checked"),
     (
         "I002",

@@ -81,5 +81,9 @@ A code is never reused. `E` is an error (`oxispec check` exits with 1), `W` a wa
 | W031 | warning | Frontmatter has an `id` but no `type`, so the file is not a node |
 | W032 | warning | A node of a type declared under `types:` has no status or one the type does not list |
 | W033 | warning | A node of a type declared under `types:` has no field that the type lists |
+| W034 | warning | A test case verifies nothing |
+| W035 | warning | A test case is marked `automated`, but no test in code names it |
+| W036 | warning | A test case is marked `manual`, but a test in code names it |
+| W037 | warning | A test case has an `automation` that is not manual, automated or planned |
 | I001 | info | A link to another project is not checked |
 | I002 | info | A claim says nothing that another claim does not already say |

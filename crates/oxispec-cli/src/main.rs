@@ -931,6 +931,27 @@ enum NewKind {
         #[arg(long)]
         format: Option<String>,
     },
+    /// A test case with preconditions, steps and the expected result, for example:
+    /// new test-case "Remove an item from the cart" --verifies US-CART-0003
+    TestCase {
+        title: String,
+        /// What it verifies: a story, a use case, a rule, a statement or a scenario. May repeat
+        #[arg(long)]
+        verifies: Vec<String>,
+        /// How it is run: manual, automated or planned
+        #[arg(long, default_value = "manual")]
+        automation: String,
+        /// How much it matters, as the project says it (high, P1)
+        #[arg(long)]
+        priority: Option<String>,
+        /// The domain of its ID (TC-CART-0001). Default: the domain of the first --verifies
+        #[arg(long)]
+        domain: Option<String>,
+        /// The format profile to write it in. Default: the one the config chooses for test
+        /// cases, else steps
+        #[arg(long)]
+        format: Option<String>,
+    },
     /// A risk to the application, for example: new risk "Session tokens never expire"
     /// --likelihood medium --impact high --from REQ-AUTH-0001
     Risk {
@@ -1794,6 +1815,31 @@ fn run(cli: Cli) -> Result<ExitCode> {
                     let body = profile_body(&cfg, "test-plan", format.as_deref())?;
                     new_test_plan(&root, &title, body.as_deref(), scheme, cache)?
                 }
+                NewKind::TestCase {
+                    title,
+                    verifies,
+                    automation,
+                    priority,
+                    domain,
+                    format,
+                } => {
+                    require_module(&cfg, "tests")?;
+                    onboard::require_document(&cfg, "test-case")?;
+                    let body = profile_body(&cfg, "test-case", format.as_deref())?;
+                    new_test_case(
+                        &root,
+                        &NewTestCase {
+                            title: &title,
+                            verifies: &verifies,
+                            automation: &automation,
+                            priority: priority.as_deref(),
+                            domain: domain.as_deref(),
+                        },
+                        body.as_deref(),
+                        scheme,
+                        cache,
+                    )?
+                }
                 NewKind::Risk {
                     title,
                     likelihood,
@@ -2224,6 +2270,7 @@ fn ensure_module_dirs(root: &Path, cfg: &Config) -> Result<()> {
     }
     if cfg.has("tests") {
         fs::create_dir_all(root.join(cfg.dir("test-plans")))?;
+        fs::create_dir_all(root.join(cfg.dir("test-cases")))?;
     }
     if cfg.has("risks") {
         fs::create_dir_all(root.join(cfg.dir("risks")))?;
@@ -3288,6 +3335,95 @@ fn new_test_plan(
         .replace("@ID@", &id)
         .replace("@TITLE@", title)
         .replace("@DATE@", &oxispec_core::debt::today());
+    write_new(root, &rel, &body)?;
+    Ok((id, rel))
+}
+
+const TEST_CASE_TEMPLATE: &str = "---
+id: @ID@
+type: test-case
+status: draft
+automation: @AUTOMATION@
+@PRIORITY@links:
+  verifies: [@VERIFIES@]
+---
+# @ID@: @TITLE@
+
+## Preconditions
+
+What has to be true before the first step.
+
+## Steps
+
+1. The first action. → What it shows, when a step has its own expected result.
+
+## Expected result
+
+## Test data
+";
+
+struct NewTestCase<'a> {
+    title: &'a str,
+    verifies: &'a [String],
+    automation: &'a str,
+    priority: Option<&'a str>,
+    domain: Option<&'a str>,
+}
+
+// spec: REQ-TESTCASE-0001
+fn new_test_case(
+    root: &Path,
+    new: &NewTestCase,
+    sections: Option<&str>,
+    scheme: IdScheme,
+    cache: bool,
+) -> Result<(String, PathBuf)> {
+    if !oxispec_core::node::AUTOMATIONS.contains(&new.automation) {
+        bail!(
+            "automation `{}` is not one of {}",
+            new.automation,
+            oxispec_core::node::AUTOMATIONS.join(", ")
+        );
+    }
+    let graph = load_graph(root, cache);
+    for target in new.verifies {
+        if !matches!(
+            resolve_link(&graph, target),
+            LinkResolution::Ok | LinkResolution::Reference | LinkResolution::External
+        ) {
+            bail!("no node or scenario {target} to link `verifies` to");
+        }
+    }
+    // The domain of TC-CART-0001: given, or the one of the first node it verifies.
+    let domain = match new.domain {
+        Some(d) => Some(d.to_ascii_uppercase()),
+        None => new.verifies.first().and_then(|t| {
+            let base = id::base_of(graph.canonical(t).as_str()).to_string();
+            let parts: Vec<&str> = base.split('-').collect();
+            (parts.len() > 2).then(|| parts[1..parts.len() - 1].join("-"))
+        }),
+    };
+    if let Some(d) = &domain
+        && !id::is_domain(d)
+    {
+        bail!(
+            "the domain must be letters and digits, in parts joined by hyphens, each starting with a letter, for example CART"
+        );
+    }
+    let prefix = domain.map_or_else(|| "TC-".to_string(), |d| format!("TC-{d}-"));
+    let id = allocate_id(&graph, &prefix, scheme)?;
+    let suffix = id.strip_prefix("TC-").unwrap_or(&id).to_ascii_lowercase();
+    let rel =
+        config::node_dir(root, "test-cases")?.join(format!("{suffix}-{}.md", slug(new.title)?));
+    let priority = new
+        .priority
+        .map_or(String::new(), |p| format!("priority: {p}\n"));
+    let body = with_body(TEST_CASE_TEMPLATE, sections)
+        .replace("@ID@", &id)
+        .replace("@TITLE@", new.title)
+        .replace("@AUTOMATION@", new.automation)
+        .replace("@PRIORITY@", &priority)
+        .replace("@VERIFIES@", &new.verifies.join(", "));
     write_new(root, &rel, &body)?;
     Ok((id, rel))
 }

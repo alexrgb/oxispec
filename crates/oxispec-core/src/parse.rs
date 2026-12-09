@@ -582,7 +582,11 @@ pub fn parse_file_text(path: &Path, text: &str) -> (Option<Node>, Vec<Finding>) 
         entities,
         body_hash: blake3::hash(body.as_bytes()).to_hex().to_string(),
         origin: None,
-        fields: std::collections::BTreeMap::new(),
+        // spec: REQ-TESTCASE-0001
+        fields: [("automation", fm.automation), ("priority", fm.priority)]
+            .into_iter()
+            .filter_map(|(k, v)| Some((k.to_string(), v.filter(|v| !v.trim().is_empty())?)))
+            .collect(),
     };
     (Some(node), Vec::new())
 }

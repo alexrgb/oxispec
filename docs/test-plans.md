@@ -52,4 +52,4 @@ The skill `oxispec-write-test-plan` writes a plan with the person, links what it
 
 ## What is not built
 
-A plan is not a release gate yet, and plans have no levels as data: the levels are text. Test cases as nodes (the `test-case` type) are not connected to plans.
+A plan is not a release gate yet, and plans have no levels as data: the levels are text. Test cases as nodes (the `test-case` type, see [test-cases.md](test-cases.md)) are not connected to plans yet.

@@ -114,7 +114,7 @@ Usage: oxispec new [OPTIONS] <COMMAND>
 
 - `--id-scheme <ID_SCHEME>`: Override the project's ID scheme for this node. One of `sequential`, `random`.
 
-Subcommands: `requirement`, `adr`, `test-plan`, `risk`, `debt`, `prd`, `change`, `vocabulary`, `entity`, `machine`, `architecture`
+Subcommands: `requirement`, `adr`, `test-plan`, `test-case`, `risk`, `debt`, `prd`, `change`, `vocabulary`, `entity`, `machine`, `architecture`
 
 ### `oxispec new requirement`
 
@@ -151,6 +151,22 @@ Usage: oxispec new test-plan [OPTIONS] <TITLE>
 
 - `<TITLE>`
 - `--format <FORMAT>`: The format profile to write it in. Default: the one the config chooses for test plans.
+- `--id-scheme <ID_SCHEME>`: Override the project's ID scheme for this node. One of `sequential`, `random`.
+
+### `oxispec new test-case`
+
+A test case with preconditions, steps and the expected result, for example: new test-case "Remove an item from the cart" --verifies US-CART-0003
+
+```text
+Usage: oxispec new test-case [OPTIONS] <TITLE>
+```
+
+- `<TITLE>`
+- `--verifies <VERIFIES>`: What it verifies: a story, a use case, a rule, a statement or a scenario. May repeat.
+- `--automation <AUTOMATION>`: How it is run: manual, automated or planned. Default: `manual`.
+- `--priority <PRIORITY>`: How much it matters, as the project says it (high, P1).
+- `--domain <DOMAIN>`: The domain of its ID (TC-CART-0001). Default: the domain of the first --verifies.
+- `--format <FORMAT>`: The format profile to write it in. Default: the one the config chooses for test cases, else steps.
 - `--id-scheme <ID_SCHEME>`: Override the project's ID scheme for this node. One of `sequential`, `random`.
 
 ### `oxispec new risk`

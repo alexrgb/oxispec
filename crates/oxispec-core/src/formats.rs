@@ -35,6 +35,8 @@ pub const FIELDS: &[&str] = &[
     "version",
     "date",
     "decision-makers",
+    "automation",
+    "priority",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -309,6 +311,18 @@ pub fn builtin() -> Vec<Profile> {
             &[],
             &["Statement", "Rationale", "Source"],
         ),
+        // spec: REQ-TESTCASE-0001
+        Profile {
+            statuses: strings(&["draft", "ready", "retired"]),
+            optional_fields: strings(&["automation", "priority"]),
+            ..record(
+                "test-case",
+                "steps",
+                "A test case as QA teams write it: preconditions, numbered steps, the expected result and test data",
+                &[],
+                &["Preconditions", "Steps", "Expected result", "Test data"],
+            )
+        },
         record(
             "debt",
             "debt-standard",
@@ -869,6 +883,7 @@ fn field<'a>(node: &'a Node, name: &str) -> Option<&'a str> {
         "approved_by" => node.approved_by.as_deref(),
         "approved_on" => node.approved_on.as_deref(),
         "version" => node.version.as_deref(),
+        "automation" | "priority" => node.fields.get(name).map(String::as_str),
         _ => None,
     }
 }
