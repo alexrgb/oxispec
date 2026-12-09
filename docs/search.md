@@ -56,9 +56,39 @@ oxispec search "how long do refunds take"
 - **Made on request.** `index --vectors` says how many sections it will send, then sends them 256 at a time and keeps what it made after each batch, so a run that stops loses nothing. It makes only the sections that are new or changed, drops those that are gone, and makes everything again when the command or the model changes (`--rebuild` forces it). A search never makes vectors of the documents; it makes the vector of the query, and only in a project that has vectors made by the command now set. If the command fails, the search warns and returns the results by words.
 - **Merged by rank.** The files nearest the query and the results by words are merged by reciprocal rank fusion. A file in both lists goes up; one that only its vector found is added, marked `[similar]` in the text and `"semantic": true` in JSON. `--type` and `--status` apply to it. `--no-vectors` leaves vectors out of one search. A model that spreads widely returns something for every query: `min_similarity` cuts those, and has no default because models differ.
 - **Where they are.** `.oxispec/cache/vectors`: a list of the sections and a flat file of numbers, which is read in full for each query. At 10,000 documents with 256 numbers each that is 24 MB and a few milliseconds; a model of 1,024 numbers is four times that.
-- **Not decided here.** Whether vectors find what the words and related words do not depends on the model and the project, and the stress test has no model, so it measures cost only ([stress.md](stress.md)). Try it on a real project with a real model before relying on it.
+- **Worth it or not** depends on the model and the project. [What a real model finds](#what-a-real-model-finds) has one measurement.
 
 The skill `oxispec-setup-vectors` has an agent ask whether the model is local or external, say that an external service receives the text of the documents and wait for a yes, write the settings, try them and run the indexing.
+
+### What a real model finds
+
+[bge-m3](https://ollama.com/library/bge-m3) (1.2 GB, 1,024 numbers) served by Ollama on an Apple M1 Pro, through `oxispec-embed ollama`, on the 145 queries of [the next section](#languages-and-kinds-of-query). How many were found:
+
+| Documents | Related words | By words | With vectors too |
+|---|---|---|---|
+| 100 | written | 141 | 145 |
+| 1,000 | written | 141 | 144 |
+| 10,000 | written | 134 | 144 |
+| 100 | none | 95 | 128 |
+| 1,000 | none | 95 | 119 |
+
+- Vectors help most where there are no related words: an English query for a text in another language goes from 1 of 21 to 19 of 21 at 100 documents (11 at 1,000), and a synonym from 1 of 24 to 12.
+- Related words still do more than vectors: with them and no vectors 141 are found at 1,000 documents, with vectors and without them 119. Together they find the most.
+- Vectors do not find a Polish word in another form without related words, in this test.
+- A few cells get a little worse, because the results by vectors take places: at 10,000 documents one Spanish typo drops out of the first five, and a few answers move from first place to lower. In all, first places go from 66 to 67.
+
+| Documents | Making the vectors | Size | Query, 95th percentile, by words | With vectors |
+|---|---|---|---|---|
+| 100 | 13 s | 1.1 MB | 0.014 s | 0.04 s |
+| 1,000 | 57 s | 8.8 MB | 0.07 s | 0.10 s |
+| 10,000 | 8 min 50 s | 86 MB | 0.16 s | 0.26 s |
+
+The documents of the test are short, so a real project with the same number of files has more sections and takes longer. `oxispec index --vectors --dry-run` says how many.
+
+```bash
+./target/release/oxispec-stress search --model bge-m3                      # needs Ollama with the model
+./target/release/oxispec-stress search --model bge-m3 --no-related-words
+```
 
 ## The index
 

@@ -119,6 +119,13 @@ enum Command {
         /// Also make vectors with a stand-in embedder (no model) and time a search with them
         #[arg(long)]
         vectors: bool,
+        /// Make the vectors with this model, served by Ollama, through the `oxispec-embed` next
+        /// to the tested binary, and print what is found with them
+        #[arg(long, value_name = "NAME")]
+        model: Option<String>,
+        /// Write no related words, to see what is found without an agent's help
+        #[arg(long)]
+        no_related_words: bool,
     },
     /// The embedding command of `search --vectors`: JSON lines in, JSON lines of vectors out
     #[command(hide = true)]
@@ -296,6 +303,8 @@ fn main() -> Result<ExitCode> {
             baseline,
             no_budget,
             vectors,
+            model,
+            no_related_words,
         } => {
             let problems = search::run_all(
                 &bin,
@@ -305,6 +314,8 @@ fn main() -> Result<ExitCode> {
                     baseline,
                     no_budget,
                     vectors,
+                    model,
+                    related_words: !no_related_words,
                 },
             )?;
             if problems > 0 {
