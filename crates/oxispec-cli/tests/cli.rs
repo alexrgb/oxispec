@@ -10306,6 +10306,148 @@ fn the_run(p: &Path) -> (String, std::path::PathBuf) {
     (id, entry.path())
 }
 
+/// The project of `run_project` with a third test case of the story, one blocked and one passed
+/// in a run of the plan.
+fn plan_with_results(p: &Path) -> String {
+    run_project(p);
+    assert_eq!(
+        run(
+            p,
+            &["new", "test-case", "Pay", "--verifies", "US-CART-0003"]
+        )
+        .code,
+        0
+    );
+    assert_eq!(
+        run(
+            p,
+            &["test-run", "start", "--plan", "TP-0001", "--by", "Ana"]
+        )
+        .code,
+        0
+    );
+    let (id, _) = the_run(p);
+    assert_eq!(
+        run(p, &["test-run", "record", &id, "TC-CART-0001", "passed"]).code,
+        0
+    );
+    let out = run(
+        p,
+        &[
+            "test-run",
+            "record",
+            &id,
+            "TC-CART-0003",
+            "blocked",
+            "--note",
+            "no sandbox",
+        ],
+    );
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    id
+}
+
+// verifies: REQ-TESTCASE-0004.S1
+#[test]
+fn a_plan_lists_its_test_cases_with_their_states() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    let id = plan_with_results(p);
+    let out = run(p, &["test-plan", "TP-0001"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    for part in [
+        "test cases: 1 passed, 0 failed, 1 blocked, 1 not run",
+        "    US-CART-0003",
+        "TC-CART-0001  Remove an item  passed",
+        "TC-CART-0002  In code  not run  (automated)",
+        "TC-CART-0003  Pay  blocked",
+        &id,
+    ] {
+        assert!(out.stdout.contains(part), "{part} in {}", out.stdout);
+    }
+    let out = run(p, &["test-plan", "TP-0001", "--json"]);
+    let v: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
+    assert_eq!(v["plans"][0]["test_cases"]["counts"]["blocked"], 1);
+    assert_eq!(v["plans"][0]["test_cases"]["runs"][0]["id"], id.as_str());
+}
+
+// verifies: REQ-TESTCASE-0006.S1
+// verifies: REQ-TESTCASE-0006.S2
+#[test]
+fn test_cases_are_listed_by_state_automation_and_plan() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    plan_with_results(p);
+    let out = run(
+        p,
+        &[
+            "test-case",
+            "list",
+            "--state",
+            "not-run",
+            "--automation",
+            "automated",
+        ],
+    );
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(
+        out.stdout.contains("TC-CART-0002") && out.stdout.contains("automated"),
+        "{}",
+        out.stdout
+    );
+    assert!(
+        !out.stdout.contains("TC-CART-0001") && !out.stdout.contains("TC-CART-0003"),
+        "{}",
+        out.stdout
+    );
+    let out = run(p, &["test-case", "list", "--plan", "TP-0001", "--json"]);
+    let v: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
+    assert_eq!(v["test_cases"].as_array().unwrap().len(), 3);
+    let out = run(p, &["test-case", "list", "--state", "bogus"]);
+    assert_ne!(out.code, 0);
+    assert!(out.stderr.contains("not-run"), "{}", out.stderr);
+}
+
+// verifies: REQ-TESTCASE-0005.S1
+// verifies: REQ-TESTCASE-0005.S2
+#[test]
+fn an_approved_plan_gates_a_release_on_its_test_cases() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    plan_with_results(p);
+    assert_eq!(run(p, &["modules", "add", "releases"]).code, 0);
+    let plan = fs::read_dir(p.join("oxispec/test-plans"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let text = fs::read_to_string(&plan).unwrap();
+    fs::write(&plan, text.replace("status: draft", "status: approved")).unwrap();
+    git(p, &["add", "-A"]);
+    git(p, &["commit", "-qm", "approved"]);
+    assert_eq!(run(p, &["release", "prepare", "0.1.0"]).code, 0);
+    let out = run(p, &["release", "check", "0.1.0"]);
+    assert_eq!(out.code, 1, "{}", out.stdout);
+    assert!(
+        out.stdout.contains("FAIL test-cases-run") && out.stdout.contains("TC-CART-0002 (not run)"),
+        "{}",
+        out.stdout
+    );
+    assert!(
+        !out.stdout.contains("TC-CART-0003 ("),
+        "blocked with a note: {}",
+        out.stdout
+    );
+
+    let config = p.join(".oxispec/config.yaml");
+    let text = fs::read_to_string(&config).unwrap();
+    fs::write(&config, format!("{text}test_cases:\n  gate: warn\n")).unwrap();
+    let out = run(p, &["release", "check", "0.1.0"]);
+    assert_eq!(out.code, 0, "{}", out.stdout);
+    assert!(out.stdout.contains("warn test-cases-run"), "{}", out.stdout);
+}
+
 // verifies: REQ-TESTRUN-0003.S1
 // verifies: REQ-TESTRUN-0003.S2
 // verifies: REQ-TESTRUN-0001.S1

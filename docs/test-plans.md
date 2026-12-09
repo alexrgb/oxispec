@@ -35,6 +35,28 @@ oxispec test-plan --json
 
 For each requirement it covers, the report gives the number of scenarios, the ones no test names, and the ones whose imported results fail (`oxispec results import`). For each risk it covers, it says whether what mitigates it (`mitigated-by`) is tested: every scenario of those requirements is verified. A risk with nothing that mitigates it is reported as such. Anything else a plan covers (a decision, say) is listed and not read.
 
+The test cases of a plan are those that verify what it covers, and any test case it covers by name; retired ones are left out. The report lists them by what they verify, each with its state, and counts them: passed, failed, blocked, not run ([test-cases.md](test-cases.md)). It lists the runs that carry out the plan (`runs: [TP-0001]`) with their date and status.
+
+```text
+TP-0001 Checkout (approved)
+  test cases: 1 passed, 0 failed, 1 blocked, 1 not run
+    US-CART-0003
+      TC-CART-0001  Remove an item  passed
+      TC-CART-0002  In code  not run  (automated)
+      TC-CART-0003  Pay with a card  blocked
+  runs:
+    RUN-2026-12-09-01  2026-12-09  done
+```
+
+## A release gate
+
+With the `releases` module, `oxispec release check` has the gate `test-cases-run` when the project has an approved plan: every test case of an approved plan is `passed`, or `blocked` with a note saying why. Any other fails the release. To only warn, set it in `.oxispec/config.yaml`:
+
+```yaml
+test_cases:
+  gate: warn     # block (the default) or warn
+```
+
 ## Checks
 
 | Code | Meaning |
@@ -52,4 +74,4 @@ The skill `oxispec-write-test-plan` writes a plan with the person, links what it
 
 ## What is not built
 
-A plan is not a release gate yet, and plans have no levels as data: the levels are text. Test cases as nodes (the `test-case` type, see [test-cases.md](test-cases.md)) are not connected to plans yet.
+Plans have no levels as data: the levels are text. `--strict` reads requirements and risks, not the states of test cases; the release gate reads those.

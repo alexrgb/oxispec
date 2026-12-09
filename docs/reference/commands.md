@@ -4,7 +4,7 @@ Written by `oxispec docs reference` from the program itself. Do not edit it by h
 
 Every command also accepts `--root <ROOT>` (the project folder; default: the nearest parent with `.oxispec/config.yaml`), `--no-cache` (do not read or write the local index) and `--help`.
 
-Commands: [`init`](#oxispec-init), [`onboard`](#oxispec-onboard), [`products`](#oxispec-products), [`move-docs`](#oxispec-move-docs), [`languages`](#oxispec-languages), [`modules`](#oxispec-modules), [`new`](#oxispec-new), [`change`](#oxispec-change), [`release`](#oxispec-release), [`agents`](#oxispec-agents), [`status`](#oxispec-status), [`connect`](#oxispec-connect), [`context`](#oxispec-context), [`claims`](#oxispec-claims), [`architecture`](#oxispec-architecture), [`machine`](#oxispec-machine), [`mcp`](#oxispec-mcp), [`serve`](#oxispec-serve), [`search-words`](#oxispec-search-words), [`api`](#oxispec-api), [`test-plan`](#oxispec-test-plan), [`test-run`](#oxispec-test-run), [`risks`](#oxispec-risks), [`entities`](#oxispec-entities), [`debt`](#oxispec-debt), [`compliance`](#oxispec-compliance), [`docs`](#oxispec-docs), [`adr`](#oxispec-adr), [`import`](#oxispec-import), [`formats`](#oxispec-formats), [`token`](#oxispec-token), [`link`](#oxispec-link), [`check`](#oxispec-check), [`ci`](#oxispec-ci), [`site`](#oxispec-site), [`trace`](#oxispec-trace), [`suspect`](#oxispec-suspect), [`confirm`](#oxispec-confirm), [`results`](#oxispec-results), [`coverage`](#oxispec-coverage), [`search`](#oxispec-search), [`history`](#oxispec-history), [`rollback`](#oxispec-rollback), [`tag`](#oxispec-tag), [`diff`](#oxispec-diff), [`index`](#oxispec-index), [`list`](#oxispec-list), [`set-status`](#oxispec-set-status), [`read`](#oxispec-read), [`show`](#oxispec-show)
+Commands: [`init`](#oxispec-init), [`onboard`](#oxispec-onboard), [`products`](#oxispec-products), [`move-docs`](#oxispec-move-docs), [`languages`](#oxispec-languages), [`modules`](#oxispec-modules), [`new`](#oxispec-new), [`change`](#oxispec-change), [`release`](#oxispec-release), [`agents`](#oxispec-agents), [`status`](#oxispec-status), [`connect`](#oxispec-connect), [`context`](#oxispec-context), [`claims`](#oxispec-claims), [`architecture`](#oxispec-architecture), [`machine`](#oxispec-machine), [`mcp`](#oxispec-mcp), [`serve`](#oxispec-serve), [`search-words`](#oxispec-search-words), [`api`](#oxispec-api), [`test-plan`](#oxispec-test-plan), [`test-case`](#oxispec-test-case), [`test-run`](#oxispec-test-run), [`risks`](#oxispec-risks), [`entities`](#oxispec-entities), [`debt`](#oxispec-debt), [`compliance`](#oxispec-compliance), [`docs`](#oxispec-docs), [`adr`](#oxispec-adr), [`import`](#oxispec-import), [`formats`](#oxispec-formats), [`token`](#oxispec-token), [`link`](#oxispec-link), [`check`](#oxispec-check), [`ci`](#oxispec-ci), [`site`](#oxispec-site), [`trace`](#oxispec-trace), [`suspect`](#oxispec-suspect), [`confirm`](#oxispec-confirm), [`results`](#oxispec-results), [`coverage`](#oxispec-coverage), [`search`](#oxispec-search), [`history`](#oxispec-history), [`rollback`](#oxispec-rollback), [`tag`](#oxispec-tag), [`diff`](#oxispec-diff), [`index`](#oxispec-index), [`list`](#oxispec-list), [`set-status`](#oxispec-set-status), [`read`](#oxispec-read), [`show`](#oxispec-show)
 
 ## `oxispec init`
 
@@ -633,6 +633,29 @@ Usage: oxispec test-plan [OPTIONS] [ID]
 
 - `<ID>`: Only this plan.
 - `--strict`: Exit 1 when an approved plan has a gap.
+- `--json`
+
+## `oxispec test-case`
+
+Test cases with their state: passed, failed, blocked or not run
+
+```text
+Usage: oxispec test-case [OPTIONS] <COMMAND>
+```
+
+Subcommands: `list`
+
+### `oxispec test-case list`
+
+The test cases with their state, automation and what they verify
+
+```text
+Usage: oxispec test-case list [OPTIONS]
+```
+
+- `--state <STATE>`: Only those in this state: passed, failed, blocked or not-run.
+- `--automation <AUTOMATION>`: Only those run this way: manual, automated or planned.
+- `--plan <PLAN>`: Only the test cases of this test plan.
 - `--json`
 
 ## `oxispec test-run`

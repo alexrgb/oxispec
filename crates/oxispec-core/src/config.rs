@@ -163,6 +163,9 @@ pub struct Config {
     /// Traceability and sign-offs the project must have. See `compliance`.
     #[serde(default, skip_serializing_if = "ComplianceConfig::is_default")]
     pub compliance: ComplianceConfig,
+    /// How test cases weigh on a release. See `docs/test-cases.md`.
+    #[serde(default, skip_serializing_if = "TestCasesConfig::is_default")]
+    pub test_cases: TestCasesConfig,
     /// IDs of the project's own shape, by name, as regular expressions: `TC: "TC-[A-Z]+-[0-9]+"`.
     /// An ID that matches is a known reference even when no node has it. See `refs`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -327,6 +330,31 @@ pub struct DeclaredType {
     pub fields: Vec<String>,
 }
 
+/// Whether a release gate stops a release or only warns.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum GateLevel {
+    #[default]
+    Block,
+    Warn,
+}
+
+/// Settings for test cases.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TestCasesConfig {
+    /// The gate `test-cases-run`: `block` (the default) stops a release whose approved plans have
+    /// test cases that did not pass; `warn` only reports them.
+    #[serde(default)]
+    pub gate: GateLevel,
+}
+
+impl TestCasesConfig {
+    fn is_default(&self) -> bool {
+        *self == TestCasesConfig::default()
+    }
+}
+
 /// Settings for tech debt items.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DebtConfig {
@@ -406,6 +434,7 @@ impl Config {
             types: BTreeMap::new(),
             debt: DebtConfig::default(),
             compliance: ComplianceConfig::default(),
+            test_cases: TestCasesConfig::default(),
             domains: BTreeMap::new(),
             ids: BTreeMap::new(),
             sources: Vec::new(),

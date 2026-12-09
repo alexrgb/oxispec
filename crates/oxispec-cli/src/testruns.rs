@@ -170,3 +170,96 @@ pub fn done(root: &Path, id: &str, cache: bool) -> Result<String> {
         format!("{id} is done; {open} test case(s) in it have no result")
     })
 }
+
+pub struct List<'a> {
+    pub state: Option<&'a str>,
+    pub automation: Option<&'a str>,
+    pub plan: Option<&'a str>,
+    pub json: bool,
+}
+
+// spec: REQ-TESTCASE-0006
+/// The test cases with their state, automation and what they verify, filtered.
+pub fn list(root: &Path, cfg: &config::Config, l: &List, cache: bool) -> Result<()> {
+    const STATES: [&str; 4] = ["passed", "failed", "blocked", "not-run"];
+    if let Some(s) = l.state
+        && !STATES.contains(&s)
+    {
+        bail!("state `{s}` is not one of {}", STATES.join(", "));
+    }
+    if let Some(a) = l.automation
+        && !oxispec_core::node::AUTOMATIONS.contains(&a)
+    {
+        bail!(
+            "automation `{a}` is not one of {}",
+            oxispec_core::node::AUTOMATIONS.join(", ")
+        );
+    }
+    let graph = crate::load_graph(root, cache);
+    let scan = oxispec_core::trace::scan_tree_with(root, &cfg.trace)?;
+    let status = oxispec_core::results::scenario_status(
+        &graph,
+        &scan.annotations,
+        &oxispec_core::results::load(root)?.unwrap_or_default(),
+    );
+    let cases: Vec<&oxispec_core::node::Node> = match l.plan {
+        Some(id) => match graph.get(id) {
+            Some(n) if n.ty == "test-plan" => testruns::plan_cases(&graph, n),
+            Some(n) => bail!("{id} is a {}, not a test plan", n.ty),
+            None => bail!("no test plan {id}"),
+        },
+        None => graph.nodes.iter().filter(|n| n.ty == "test-case").collect(),
+    };
+    let rows: Vec<(&oxispec_core::node::Node, &str, &str)> = cases
+        .into_iter()
+        .map(|n| {
+            let state = oxispec_core::results::test_case_state(status.get(&n.id).copied());
+            let automation = n.fields.get("automation").map_or("manual", String::as_str);
+            (n, state, automation)
+        })
+        .filter(|(_, state, _)| l.state.is_none_or(|s| s.replace('-', " ") == *state))
+        .filter(|(_, _, automation)| l.automation.is_none_or(|a| a == *automation))
+        .collect();
+    if l.json {
+        let out = serde_json::json!({
+            "schema_version": oxispec_core::OUTPUT_SCHEMA_VERSION,
+            "test_cases": rows.iter().map(|(n, state, automation)| serde_json::json!({
+                "id": n.id,
+                "title": n.title,
+                "status": n.status,
+                "state": state,
+                "automation": automation,
+                "priority": n.fields.get("priority"),
+                "verifies": n.links.get("verifies").cloned().unwrap_or_default(),
+                "path": n.path,
+            })).collect::<Vec<_>>(),
+        });
+        outln!("{}", serde_json::to_string_pretty(&out)?);
+        return Ok(());
+    }
+    if rows.is_empty() {
+        outln!("no test cases match");
+        return Ok(());
+    }
+    for (n, state, automation) in &rows {
+        let verifies = n
+            .links
+            .get("verifies")
+            .map(|v| v.join(", "))
+            .unwrap_or_default();
+        outln!(
+            "{:<16} {:<8} {:<10} {}{}",
+            n.id,
+            state,
+            automation,
+            n.title.as_deref().unwrap_or(""),
+            if verifies.is_empty() {
+                String::new()
+            } else {
+                format!("  → {verifies}")
+            }
+        );
+    }
+    outln!("{} test case(s)", rows.len());
+    Ok(())
+}

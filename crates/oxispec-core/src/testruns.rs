@@ -5,7 +5,7 @@
 //! E045 a row names an ID that is not a test case
 //! E046 a row has a result that is not passed, failed or blocked
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -188,38 +188,146 @@ pub fn manual(graph: &Graph) -> Manual {
     out
 }
 
-/// The test cases a run is for: with a plan, those that verify what the plan covers and those it
-/// covers by name; without one, every test case not run in code. Retired ones and those marked
-/// `automated` are left out.
-// spec: REQ-TESTRUN-0003
-pub fn cases_to_run<'a>(graph: &'a Graph, plan: Option<&Node>) -> Vec<&'a Node> {
-    let base = |t: &str| crate::id::base_of(&graph.canonical(t)).to_string();
-    let covered: Option<std::collections::BTreeSet<String>> = plan.map(|p| {
-        p.links
-            .get("covers")
-            .into_iter()
-            .flatten()
-            .flat_map(|t| crate::refs::expand_range(t).unwrap_or_else(|| vec![t.clone()]))
-            .map(|t| base(&t))
-            .collect()
-    });
+/// What a plan covers, each as the ID of its node.
+fn covered(graph: &Graph, plan: &Node) -> BTreeSet<String> {
+    plan.links
+        .get("covers")
+        .into_iter()
+        .flatten()
+        .flat_map(|t| crate::refs::expand_range(t).unwrap_or_else(|| vec![t.clone()]))
+        .map(|t| crate::id::base_of(&graph.canonical(&t)).to_string())
+        .collect()
+}
+
+/// What a test case verifies, each as the ID of its node.
+fn verified_by(graph: &Graph, case: &Node) -> Vec<String> {
+    case.links
+        .get("verifies")
+        .into_iter()
+        .flatten()
+        .map(|t| crate::id::base_of(&graph.canonical(t)).to_string())
+        .collect()
+}
+
+/// The test cases of a plan: those that verify what it covers and those it covers by name,
+/// leaving out retired ones.
+// spec: REQ-TESTCASE-0004
+pub fn plan_cases<'a>(graph: &'a Graph, plan: &Node) -> Vec<&'a Node> {
+    let covered = covered(graph, plan);
     graph
         .nodes
         .iter()
         .filter(|n| n.ty == "test-case" && n.status.as_deref() != Some("retired"))
-        .filter(|n| n.fields.get("automation").map(String::as_str) != Some("automated"))
-        .filter(|n| match &covered {
-            None => true,
-            Some(covered) => {
-                covered.contains(&n.id)
-                    || n.links
-                        .get("verifies")
-                        .into_iter()
-                        .flatten()
-                        .any(|t| covered.contains(&base(t)))
-            }
+        .filter(|n| {
+            covered.contains(&n.id) || verified_by(graph, n).iter().any(|t| covered.contains(t))
         })
         .collect()
+}
+
+/// The test cases of a plan by what they verify of what it covers, in the order it covers them.
+/// A test case the plan covers by name is under its own ID.
+// spec: REQ-TESTCASE-0004
+pub fn plan_groups<'a>(graph: &'a Graph, plan: &Node) -> Vec<(String, Vec<&'a Node>)> {
+    let cases = plan_cases(graph, plan);
+    let order: Vec<String> = plan
+        .links
+        .get("covers")
+        .into_iter()
+        .flatten()
+        .flat_map(|t| crate::refs::expand_range(t).unwrap_or_else(|| vec![t.clone()]))
+        .map(|t| crate::id::base_of(&graph.canonical(&t)).to_string())
+        .fold(Vec::new(), |mut v, t| {
+            if !v.contains(&t) {
+                v.push(t);
+            }
+            v
+        });
+    order
+        .into_iter()
+        .filter_map(|target| {
+            let under: Vec<&Node> = cases
+                .iter()
+                .copied()
+                .filter(|c| c.id == target || verified_by(graph, c).contains(&target))
+                .collect();
+            (!under.is_empty()).then_some((target, under))
+        })
+        .collect()
+}
+
+/// The runs that carry out a plan, in order.
+pub fn plan_runs<'a>(graph: &'a Graph, plan: &Node) -> Vec<&'a Node> {
+    runs(graph)
+        .into_iter()
+        .filter(|r| {
+            r.links
+                .get("runs")
+                .into_iter()
+                .flatten()
+                .any(|t| graph.canonical(t) == plan.id)
+        })
+        .collect()
+}
+
+/// The test cases a run is for: with a plan, its test cases; without one, every test case. Those
+/// marked `automated` are left out, as they run in code.
+// spec: REQ-TESTRUN-0003
+pub fn cases_to_run<'a>(graph: &'a Graph, plan: Option<&Node>) -> Vec<&'a Node> {
+    let all: Vec<&Node> = match plan {
+        Some(plan) => plan_cases(graph, plan),
+        None => graph
+            .nodes
+            .iter()
+            .filter(|n| n.ty == "test-case" && n.status.as_deref() != Some("retired"))
+            .collect(),
+    };
+    all.into_iter()
+        .filter(|n| n.fields.get("automation").map(String::as_str) != Some("automated"))
+        .collect()
+}
+
+/// For the release gate `test-cases-run`: `None` when no plan is approved; else each test case
+/// of an approved plan that is not `passed`, nor `blocked` with a note, with its state.
+// spec: REQ-TESTCASE-0005
+pub fn unfinished(
+    graph: &Graph,
+    status: &BTreeMap<String, crate::results::Status>,
+    manual: &Manual,
+) -> Option<Vec<(String, &'static str)>> {
+    let plans: Vec<&Node> = graph
+        .nodes
+        .iter()
+        .filter(|n| n.ty == "test-plan" && n.status.as_deref() == Some("approved"))
+        .collect();
+    if plans.is_empty() {
+        return None;
+    }
+    let mut seen = BTreeSet::new();
+    let mut out = Vec::new();
+    for plan in plans {
+        for case in plan_cases(graph, plan) {
+            if !seen.insert(case.id.clone()) {
+                continue;
+            }
+            let state = crate::results::test_case_state(status.get(&case.id).copied());
+            let with_note = manual
+                .current
+                .get(&case.id)
+                .is_some_and(|m| m.result == "blocked" && !m.note.trim().is_empty());
+            let done = state == "passed" || (state == "blocked" && with_note);
+            if !done {
+                out.push((
+                    case.id.clone(),
+                    if state == "blocked" {
+                        "blocked with no note"
+                    } else {
+                        state
+                    },
+                ));
+            }
+        }
+    }
+    Some(out)
 }
 
 // spec: REQ-TESTRUN-0001
