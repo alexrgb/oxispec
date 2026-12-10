@@ -63,6 +63,7 @@ The `large` preset, and the same with `--requirements 45000 --adrs 4500` and `--
 | Peak memory, up to | 235 MB | 920 MB | 1.4 GB |
 
 - Time and memory grow about with the number of files.
+- `site` has since read and written its files on several threads, which about halves it: 2.7 s to 1.3 s at 10,000, 12 s to 5 s at 50,000, old and new run one after the other on the same projects. The table has the times from before.
 - The exception is reading every file at 100,000: building the search index takes six times as long as at 50,000. This is the file cache of macOS, which does not hold that many files: a script that only reads them all took 1.3 s at 50,000 and 15 to 19 s at 100,000.
 - `diff` and `ci` read the old revision from git, and are several times slower when its objects are loose. `git gc` packs them. `generate` does it.
 

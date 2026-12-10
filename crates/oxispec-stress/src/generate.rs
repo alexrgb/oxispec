@@ -207,6 +207,9 @@ pub fn generate(bin: &Path, root: &Path, shape: &Shape) -> Result<()> {
     }
     fs::create_dir_all(root)?;
     git(root, &["init", "-q", "-b", "main"])?;
+    // A commit may start `git gc` in the background, and the one at the end then fails.
+    git(root, &["config", "gc.auto", "0"])?;
+    git(root, &["config", "maintenance.auto", "false"])?;
     let out = Command::new(bin)
         .args([
             "init",

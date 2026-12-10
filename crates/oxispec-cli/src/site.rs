@@ -1,7 +1,7 @@
 //! `oxispec site`: a static site from the specs, for one revision or for
 //! the working tree and every release.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -45,6 +45,40 @@ fn texts_at(root: &Path, revision: &Revision, graph: &Graph) -> Result<HashMap<P
         .collect())
 }
 
+/// Runs `work` on parts of `items` on a few threads at once. A site is a file read and a file
+/// written for each node, and both mostly wait for the disk.
+fn in_parallel<T: Sync, R: Send>(items: &[T], work: impl Fn(&[T]) -> R + Sync) -> Vec<R> {
+    let workers = std::thread::available_parallelism()
+        .map_or(1, |n| n.get())
+        .clamp(1, 8);
+    std::thread::scope(|scope| {
+        let work = &work;
+        let handles: Vec<_> = items
+            .chunks(items.len().div_ceil(workers).max(1))
+            .map(|part| scope.spawn(move || work(part)))
+            .collect();
+        handles
+            .into_iter()
+            .map(|h| h.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))
+            .collect()
+    })
+}
+
+/// The text of every node file in the working tree, by path.
+fn working_texts(root: &Path, graph: &Graph) -> TextOf {
+    let paths: BTreeSet<&PathBuf> = graph.nodes.iter().map(|n| &n.path).collect();
+    let paths: Vec<&PathBuf> = paths.into_iter().collect();
+    let texts: HashMap<PathBuf, String> = in_parallel(&paths, |part| {
+        part.iter()
+            .filter_map(|&p| Some((p.clone(), fs::read_to_string(root.join(p)).ok()?)))
+            .collect::<Vec<_>>()
+    })
+    .into_iter()
+    .flatten()
+    .collect();
+    Box::new(move |n: &Node| texts.get(&n.path).cloned())
+}
+
 /// Removes the pages of an earlier build, and nothing else.
 fn clear_pages(dir: &Path) -> Result<()> {
     if let Ok(entries) = fs::read_dir(dir) {
@@ -65,11 +99,24 @@ fn write_pages(dir: &Path, pages: &[Page]) -> Result<()> {
     fs::create_dir_all(dir).with_context(|| format!("cannot create {}", dir.display()))?;
     clear_pages(dir)?;
     fs::write(dir.join("style.css"), STYLE)?;
+    // Pages whose names differ only in case are one file on some systems. One thread writes
+    // them, in order, so that the same one wins every time.
+    let mut files: BTreeMap<String, Vec<&Page>> = BTreeMap::new();
     for page in pages {
-        fs::write(dir.join(&page.path), &page.html)
-            .with_context(|| format!("cannot write {}", dir.join(&page.path).display()))?;
+        files
+            .entry(page.path.to_lowercase())
+            .or_default()
+            .push(page);
     }
-    Ok(())
+    let files: Vec<Vec<&Page>> = files.into_values().collect();
+    in_parallel(&files, |part| {
+        part.iter().flatten().try_for_each(|page| {
+            fs::write(dir.join(&page.path), &page.html)
+                .with_context(|| format!("cannot write {}", dir.join(&page.path).display()))
+        })
+    })
+    .into_iter()
+    .collect()
 }
 
 /// A folder name for a tag: the same rule as for page names, without the extension.
@@ -161,12 +208,8 @@ pub fn site_command(root: &Path, args: &SiteArgs) -> Result<()> {
         }
         None => {
             let graph = index::load(root, args.cache).0;
-            let root = root.to_path_buf();
-            (
-                graph,
-                "working tree".to_string(),
-                Box::new(move |n: &Node| fs::read_to_string(root.join(&n.path)).ok()),
-            )
+            let texts = working_texts(root, &graph);
+            (graph, "working tree".to_string(), texts)
         }
     };
     let states = match &args.at {
@@ -258,10 +301,7 @@ fn releases(root: &Path, args: &SiteArgs, title: &str) -> Result<()> {
         states: working_states(root, &latest)?,
         ..SiteOptions::default()
     };
-    let base = root.to_path_buf();
-    let pages = render(&latest, &options, &|n: &Node| {
-        fs::read_to_string(base.join(&n.path)).ok()
-    });
+    let pages = render(&latest, &options, &*working_texts(root, &latest));
     total += pages.len();
     write_pages(&args.out.join("latest"), &pages)?;
 
@@ -375,10 +415,7 @@ fn products_site(root: &Path, args: &SiteArgs, title: &str, nested: &[PathBuf]) 
             states: working_states(path, &graphs[i]).unwrap_or(None),
             ..SiteOptions::default()
         };
-        let base = path.clone();
-        let pages = render(&graphs[i], &options, &|n: &Node| {
-            fs::read_to_string(base.join(&n.path)).ok()
-        });
+        let pages = render(&graphs[i], &options, &*working_texts(path, &graphs[i]));
         total += pages.len();
         write_pages(&args.out.join(dir), &pages)?;
     }
