@@ -26,19 +26,16 @@ pub struct SiteArgs {
 
 /// The text of every node file at a revision, by path.
 fn texts_at(root: &Path, revision: &Revision, graph: &Graph) -> Result<HashMap<PathBuf, String>> {
-    let prefix = git::prefix(root)?;
-    let paths: Vec<&PathBuf> = graph.nodes.iter().map(|n| &n.path).collect();
-    let specs: Vec<String> = paths
+    let files: HashMap<String, String> = git::files_at(root, revision)?.into_iter().collect();
+    let (paths, ids): (Vec<&PathBuf>, Vec<String>) = graph
+        .nodes
         .iter()
-        .map(|p| {
-            format!(
-                "{}:{prefix}{}",
-                revision.oid,
-                p.to_string_lossy().replace('\\', "/")
-            )
+        .filter_map(|n| {
+            let name = n.path.to_string_lossy().replace('\\', "/");
+            Some((&n.path, files.get(&name)?.clone()))
         })
-        .collect();
-    let contents = git::read_objects(root, &specs)?;
+        .unzip();
+    let contents = git::read_objects(root, &ids)?;
     Ok(paths
         .into_iter()
         .zip(contents)

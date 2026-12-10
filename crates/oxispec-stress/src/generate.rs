@@ -395,5 +395,7 @@ pub fn generate(bin: &Path, root: &Path, shape: &Shape) -> Result<()> {
             git(root, &["tag", "v1"])?;
         }
     }
+    // Packed, as the history of a real repository is. Loose objects make git many times slower.
+    git(root, &["gc", "-q"])?;
     Ok(())
 }
