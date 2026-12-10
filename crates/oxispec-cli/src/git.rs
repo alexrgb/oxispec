@@ -180,6 +180,24 @@ pub fn merge_base(root: &Path, base: &str) -> Result<Revision> {
     resolve_rev(root, &oid)
 }
 
+/// The files of a revision below `root`: each path relative to it, with the ID of its content.
+///
+/// Read the content by that ID. Asked for `<commit>:<path>`, git searches the folders for each
+/// file, which grows with the square of the number of files.
+pub fn files_at(root: &Path, revision: &Revision) -> Result<Vec<(String, String)>> {
+    let listing = git_stdout(root, &["ls-tree", "-r", "-z", &revision.oid])?;
+    // Each entry is `<mode> <type> <id>\t<path>`. A submodule is not a `blob`.
+    Ok(names(&listing)
+        .filter_map(|entry| {
+            let (about, path) = entry.split_once('\t')?;
+            let mut fields = about.split(' ').skip(1);
+            let kind = fields.next()?;
+            let id = fields.next()?;
+            (kind == "blob").then(|| (path.to_string(), id.to_string()))
+        })
+        .collect())
+}
+
 /// Reads git objects, such as `<commit>:<path>`, with one `git cat-file`
 /// process. An object that does not exist gives `None`.
 pub fn read_objects(root: &Path, specs: &[String]) -> Result<Vec<Option<Vec<u8>>>> {
@@ -258,30 +276,24 @@ pub fn graph_at(root: &Path, revision: &Revision) -> Result<Graph> {
 
 /// The graph of one project at a revision, and whether the project had a config then.
 fn plain_graph_at(root: &Path, revision: &Revision) -> Result<(Graph, bool)> {
-    let prefix = prefix(root)?;
-    let listing = git_stdout(root, &["ls-tree", "-r", "-z", "--name-only", &revision.oid])?;
-    let all: Vec<String> = names(&listing).collect();
-    let configured = all.iter().any(|n| n == ".oxispec/config.yaml");
+    let all = files_at(root, revision)?;
+    let configured = all.iter().any(|(n, _)| n == ".oxispec/config.yaml");
     // The folders of products, which have a project of their own.
     let products: Vec<&str> = all
         .iter()
-        .filter_map(|n| n.strip_suffix("/.oxispec/config.yaml"))
+        .filter_map(|(n, _)| n.strip_suffix("/.oxispec/config.yaml"))
         .collect();
-    let files: Vec<String> = all
+    let (files, ids): (Vec<String>, Vec<String>) = all
         .iter()
-        .filter(|n| n.ends_with(".md") && !is_hidden(n) && !n.contains('\n'))
-        .filter(|n| {
+        .filter(|(n, _)| n.ends_with(".md") && !is_hidden(n) && !n.contains('\n'))
+        .filter(|(n, _)| {
             !products
                 .iter()
                 .any(|p| n.strip_prefix(p).is_some_and(|rest| rest.starts_with('/')))
         })
         .cloned()
-        .collect();
-    let specs: Vec<String> = files
-        .iter()
-        .map(|n| format!("{}:{prefix}{n}", revision.oid))
-        .collect();
-    let contents = read_objects(root, &specs)?;
+        .unzip();
+    let contents = read_objects(root, &ids)?;
     let pairs: Vec<(String, Vec<u8>)> = files
         .into_iter()
         .zip(contents)
@@ -406,10 +418,9 @@ pub fn scan_at(
     let exclusions = trace::exclusions(root, &config.exclude)?;
     let languages = oxispec_core::languages::Languages::from_config(config)
         .map_err(|e| anyhow::anyhow!("invalid trace settings: {e}"))?;
-    let prefix = prefix(root)?;
-    let listing = git_stdout(root, &["ls-tree", "-r", "-z", "--name-only", &revision.oid])?;
-    let files: Vec<String> = names(&listing)
-        .filter(|n| {
+    let files: Vec<(String, String)> = files_at(root, revision)?
+        .into_iter()
+        .filter(|(n, _)| {
             !n.contains('\n')
                 && trace::is_scanned(&exclusions, Path::new(n))
                 && languages.wants(Path::new(n))
@@ -418,11 +429,8 @@ pub fn scan_at(
     let mut scan = Scan::default();
     // Read in batches, so a large repository is never held in memory whole.
     for batch in files.chunks(2000) {
-        let specs: Vec<String> = batch
-            .iter()
-            .map(|n| format!("{}:{prefix}{n}", revision.oid))
-            .collect();
-        for (name, content) in batch.iter().zip(read_objects(root, &specs)?) {
+        let ids: Vec<String> = batch.iter().map(|(_, id)| id.clone()).collect();
+        for ((name, _), content) in batch.iter().zip(read_objects(root, &ids)?) {
             let Some(bytes) = content.filter(|b| b.len() <= trace::MAX_SCANNED_BYTES) else {
                 continue;
             };

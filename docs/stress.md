@@ -41,6 +41,31 @@ When it makes the project itself, `run` first checks the answers: `check` must r
 
 A command over its budget (seconds and megabytes, per preset, in `crates/oxispec-stress/src/run.rs`) fails the run. The budget is compared with the best of the runs, because a busy machine makes a run slower and never faster. The budgets are about four times what a laptop measured, so a slow runner passes and a change that makes something several times slower does not. `--no-budget` reports without failing. `--json FILE` writes the numbers.
 
+### How it grows: 10,000, 50,000 and 100,000 requirements
+
+The `large` preset, and the same with `--requirements 45000 --adrs 4500` and `--requirements 90000 --adrs 9000` (about 51,000 and 101,000 nodes). Median of three runs on an Apple M1 Pro with 16 GB, macOS, release build, in seconds:
+
+| Command | 10,000 | 50,000 | 100,000 |
+|---|---|---|---|
+| `check`, no cache | 0.4 | 1.7 | 5.1 |
+| `check`, cached | 0.3 | 1.3 | 2.4 |
+| `index` | 0.3 | 1.1 | 3.7 |
+| `search`, index built | 0.2 | 1.1 | 1.8 |
+| `search`, first time, building the index | 0.9 | 3.7 | 21 |
+| `trace` | 0.2 | 0.9 | 2.0 |
+| `coverage` | 0.3 | 1.3 | 2.0 |
+| `claims` | 0.2 | 1.0 | 2.0 |
+| `context` | 0.2 | 0.9 | 1.8 |
+| `history` | 0.3 | 1.4 | 1.7 |
+| `diff` | 0.8 | 2.6 | 5.5 |
+| `ci` | 1.1 | 3.4 | 6.9 |
+| `site` | 4.3 | 23 | 45 |
+| Peak memory, up to | 235 MB | 920 MB | 1.4 GB |
+
+- Time and memory grow about with the number of files.
+- The exception is reading every file at 100,000: building the search index takes six times as long as at 50,000. This is the file cache of macOS, which does not hold that many files: a script that only reads them all took 1.3 s at 50,000 and 15 to 19 s at 100,000.
+- `diff` and `ci` read the old revision from git, and are several times slower when its objects are loose. `git gc` packs them. `generate` does it.
+
 ## `search`: facts in several languages among many documents
 
 ```bash
