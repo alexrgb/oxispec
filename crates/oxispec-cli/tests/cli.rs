@@ -10327,10 +10327,8 @@ fn plan_with_results(p: &Path) -> String {
         0
     );
     let (id, _) = the_run(p);
-    assert_eq!(
-        run(p, &["test-run", "record", &id, "TC-CART-0001", "passed"]).code,
-        0
-    );
+    let first = run(p, &["test-run", "record", &id, "TC-CART-0001", "passed"]);
+    assert_eq!(first.code, 0, "{id}: {}", first.stderr);
     let out = run(
         p,
         &[
@@ -10475,6 +10473,30 @@ fn an_approved_plan_gates_a_release_on_its_test_cases() {
 }
 
 // verifies: REQ-TESTRUN-0003.S1
+#[test]
+fn a_run_is_readable_whatever_its_name_and_environment_look_like() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    run_project(p);
+    let out = run(
+        p,
+        &[
+            "test-run",
+            "start",
+            "--plan",
+            "TP-0001",
+            "--by",
+            "Ana: QA #2",
+            "--environment",
+            "12e4567",
+        ],
+    );
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let (id, _) = the_run(p);
+    let out = run(p, &["test-run", "record", &id, "TC-CART-0001", "passed"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+}
+
 // verifies: REQ-TESTRUN-0003.S2
 // verifies: REQ-TESTRUN-0001.S1
 #[test]
