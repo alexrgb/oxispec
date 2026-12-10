@@ -25,6 +25,25 @@ fn person(root: &Path, by: Option<&str>) -> Result<String> {
     }
 }
 
+/// A value for the front matter, quoted unless it is plainly text. A short commit hash such as
+/// `12e4567` is a number to YAML, and a name with `: ` or ` #` changes what the line means;
+/// either one leaves the whole file unreadable or wrong.
+fn yaml_text(value: &str) -> String {
+    let plain = value.starts_with(char::is_alphabetic)
+        && value
+            .chars()
+            .all(|c| c.is_alphanumeric() || " -_.".contains(c))
+        && !value.ends_with(' ')
+        && !["true", "false", "null", "yes", "no", "on", "off"]
+            .contains(&value.to_ascii_lowercase().as_str());
+    if plain {
+        value.to_string()
+    } else {
+        // A JSON string is a double-quoted YAML string.
+        serde_json::Value::from(value).to_string()
+    }
+}
+
 // spec: REQ-TESTRUN-0003
 pub fn start(root: &Path, start: &Start, cache: bool) -> Result<(String, std::path::PathBuf)> {
     let graph = crate::load_graph(root, cache);
@@ -68,13 +87,15 @@ pub fn start(root: &Path, start: &Start, cache: bool) -> Result<(String, std::pa
         },
         str::to_string,
     );
-    let mut text =
-        format!("---\nid: {id}\ntype: test-run\nstatus: running\nrun_by: {by}\ndate: {date}\n");
+    let mut text = format!(
+        "---\nid: {id}\ntype: test-run\nstatus: running\nrun_by: {}\ndate: {date}\n",
+        yaml_text(&by)
+    );
     if let Some(commit) = commit {
-        text.push_str(&format!("commit: {commit}\n"));
+        text.push_str(&format!("commit: {}\n", yaml_text(&commit)));
     }
     if let Some(env) = start.environment {
-        text.push_str(&format!("environment: {env}\n"));
+        text.push_str(&format!("environment: {}\n", yaml_text(env)));
     }
     if let Some(p) = plan {
         text.push_str(&format!("links:\n  runs: [{}]\n", p.id));
@@ -262,4 +283,21 @@ pub fn list(root: &Path, cfg: &config::Config, l: &List, cache: bool) -> Result<
     }
     outln!("{} test case(s)", rows.len());
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::yaml_text;
+
+    #[test]
+    fn a_value_that_yaml_would_read_as_something_else_is_quoted() {
+        assert_eq!(yaml_text("Ana Lopez"), "Ana Lopez");
+        assert_eq!(yaml_text("staging"), "staging");
+        assert_eq!(yaml_text("abc1234"), "abc1234");
+        for odd in [
+            "12e4567", "1234567", "0123456", "true", "Ana: QA", "build #7",
+        ] {
+            assert_eq!(yaml_text(odd), format!("\"{odd}\""));
+        }
+    }
 }
