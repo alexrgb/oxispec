@@ -4,6 +4,33 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-10
+
+The first release that is published to crates.io, npm and the Homebrew tap. It holds everything in the release candidates below, and these changes since 0.1.0-rc.14.
+
+### Added
+
+- **Test cases with steps.** `oxispec new test-case` writes a test case that verifies a story, use case, rule or scenario, with `automation` (manual, automated, planned) and `priority`. A passed or failed result passes to what the test case verifies, in `trace`, `coverage --require-pass`, `test-plan` and the release gate on failing tests. `oxispec test-case list` shows each with its state. `check` and `coverage` report a test case that verifies nothing, or whose `automation` does not match the code (W034 to W037). The guide has a page, "Test cases, runs and plans".
+- **Runs by hand.** `oxispec test-run start`, `record` and `done` keep the results of a person's testing in `test-runs/`. A result stops counting when the text of the test case, or of what it verifies, changes.
+- **Plans.** `oxispec test-plan TP-…` lists the test cases of a plan with their states, and its runs. With an approved plan, `release check` has the gate `test-cases-run` (`test_cases: { gate: warn }` makes it a warning).
+- The skill `oxispec-write-test-cases`, and the state of each test case on the static site.
+- **Node types of your own,** declared under `types:` in the config, with optional statuses and required fields (W032, W033).
+
+### Changed
+
+- `coverage` fails only on errors, so its new warnings do not fail it.
+- `site` is about twice as fast on a large project, and `diff` and `ci` about three times as fast on a project of 100,000 nodes.
+- `serde-saphyr` is held at 2.0: later versions refuse a key with no value, such as `nodes:`.
+
+### Fixed
+
+- A test run is readable when the commit hash, the name or the environment looks to YAML like something other than text (`12e4567`, or a value with `: ` in it).
+- `import adr` reads bold fields, dates written in words, "supersedes in part", and does not repeat the number in a title.
+- A task that names a family of IDs (`TC-CAL`, `REQ-BILLING`) is not reported as naming a node that does not exist (W027).
+- An annotation in code finds an ID of one segment, such as `T06`, when `ids:` allows it.
+- `init` treats a documents folder that holds only hidden files as empty.
+- `new --help` and `formats list` name every node type, not only those with a command or a profile.
+
 ## [0.1.0-rc.14] - 2026-12-07
 
 ### Added

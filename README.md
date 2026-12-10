@@ -2,13 +2,13 @@
 
 Agent-first spec engine in Rust. Specs, ADRs, test cases, standards, API contracts and diagrams are nodes in one linked graph, with history, consistency checks and an MCP server for AI agents.
 
-**Status: early, not yet released.** The core, history, CI, trace, claims, state machines, architecture, entities, the MCP server and more are built; see [docs/iterations.md](docs/iterations.md) for what each iteration added and [docs/design.md](docs/design.md) for the design and what is still ahead. Version 0.1.0 is being prepared, and the file format, the command line and the JSON outputs may change before 1.0 ([docs/versioning.md](docs/versioning.md)).
+**Status: early.** The core, history, CI, trace, claims, state machines, architecture, entities, the MCP server and more are built; see [docs/iterations.md](docs/iterations.md) for what each iteration added and [docs/design.md](docs/design.md) for the design and what is still ahead. Before 1.0, the file format, the command line and the JSON outputs may change before 1.0 ([docs/versioning.md](docs/versioning.md)).
 
 **New here?** Read the [user guide](docs/guide/README.md). Every command is in the [command reference](docs/reference/commands.md).
 
 ## Install
 
-**From source** works today. You need Rust 1.89 or newer and a C compiler (the parsers of tree-sitter are C):
+**From source** you need Rust 1.89 or newer and a C compiler (the parsers of tree-sitter are C):
 
 ```bash
 git clone https://github.com/alexrgb/oxispec
@@ -17,7 +17,7 @@ cargo install --path crates/oxispec-cli
 oxispec --version
 ```
 
-**A ready-made binary** is built for each release, for macOS on Apple silicon and Intel, Linux on x86_64 and arm64, and Windows on x86_64. Nothing is published yet, and these commands work once version 0.1.0 is out. Pick one:
+**A ready-made binary** is built for each release, for macOS on Apple silicon and Intel, Linux on x86_64 and arm64, and Windows on x86_64. Pick one:
 
 ```bash
 # macOS and Linux
