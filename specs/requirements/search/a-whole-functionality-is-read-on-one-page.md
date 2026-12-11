@@ -18,3 +18,7 @@ The system SHALL print every requirement of one functionality with its scenarios
 #### Scenario: The functionalities {#S3}
 - **WHEN** `read` is run with no name, or with a name no requirement has
 - **THEN** the first lists the functionalities with their domain and how many requirements each has, and the second fails and names the functionalities there are
+
+#### Scenario: A requirement with no domain {#S4}
+- **WHEN** the ID of a requirement has no domain (`REQ-0003`)
+- **THEN** it is listed and read with its folder, or with `requirements` when it is in no folder

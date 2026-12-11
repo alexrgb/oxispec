@@ -10837,3 +10837,39 @@ fn a_command_that_fails_keeps_the_search_by_words_working() {
         out.stderr
     );
 }
+
+// verifies: REQ-SEARCH-0004.S4
+#[test]
+fn a_requirement_with_no_domain_is_listed_and_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    git(p, &["init", "-q", "-b", "main"]);
+    assert_eq!(run(p, &["init", "--preset", "standard"]).code, 0);
+    let root = p.join("oxispec/requirements");
+    fs::create_dir_all(root.join("billing")).unwrap();
+    for (file, id) in [("a.md", "REQ-0003"), ("billing/b.md", "REQ-0004")] {
+        fs::write(
+            root.join(file),
+            format!(
+                "---\nid: {id}\ntype: requirement\n---\n### Requirement: {id}\nThe system SHALL.\n"
+            ),
+        )
+        .unwrap();
+    }
+    let v = json(&run(p, &["read", "--json"]));
+    assert_eq!(
+        v["functionalities"],
+        serde_json::json!([
+            {"name": "billing", "domain": null, "requirements": 1},
+            {"name": "requirements", "domain": null, "requirements": 1},
+        ])
+    );
+    for (name, id) in [("billing", "REQ-0004"), ("requirements", "REQ-0003")] {
+        let v = json(&run(p, &["read", name, "--json"]));
+        assert_eq!(v["requirements"][0]["id"], id);
+        assert_eq!(v["requirements"].as_array().unwrap().len(), 1);
+    }
+    let out = run(p, &["read"]);
+    assert!(!out.stdout.contains("REQ-null"), "{}", out.stdout);
+    assert!(out.stdout.contains("billing"), "{}", out.stdout);
+}
