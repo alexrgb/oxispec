@@ -4,6 +4,16 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-11
+
+### Added
+
+- `read <name> --json` gives each requirement as `blocks`: the statement of every `### Requirement:` and its scenarios, each with its name, anchor and text, so a program does not have to split the markdown. `read --json` is now machine output whose schema is kept stable, like `check --json` and `show --json`.
+
+### Fixed
+
+- `read` no longer leaves out a requirement whose ID has no domain, such as `REQ-0003`. It is listed with its folder, or under `requirements` when it is in none, and `domain` is `null` in `--json` where no ID has one.
+
 ## [0.1.0] - 2026-12-10
 
 The first release that is published to crates.io, npm and the Homebrew tap. It holds everything in the release candidates below, and these changes since 0.1.0-rc.14.
