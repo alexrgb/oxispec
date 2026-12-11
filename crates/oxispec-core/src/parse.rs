@@ -219,6 +219,121 @@ fn step_keyword(line: &str) -> Option<&'static str> {
         .find(|k| *k == word)
 }
 
+/// The text of a `### Requirement:` block, split into its statement and scenarios.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct RequirementText {
+    pub name: String,
+    /// The markdown between the heading and the first scenario.
+    pub statement: String,
+    pub scenarios: Vec<ScenarioText>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct ScenarioText {
+    pub name: String,
+    pub anchor: Option<String>,
+    /// What is under the heading, or under the `Scenario:` line of a `gherkin` fence.
+    pub text: String,
+}
+
+/// The blocks that [`parse_requirements`] finds in `body`, each with its text.
+// spec: REQ-SEARCH-0004
+pub fn requirement_texts(body: &str) -> Vec<RequirementText> {
+    let lines: Vec<&str> = body.lines().collect();
+    parse_requirements(body, 0)
+        .into_iter()
+        .map(|b| RequirementText {
+            name: b.name,
+            // `line` counts from 1, so it is the index of the line after the heading.
+            statement: markdown_until_next_part(&lines[b.line..]),
+            scenarios: b
+                .scenarios
+                .into_iter()
+                .map(|s| {
+                    let after = &lines[s.line..];
+                    let text = if lines[s.line - 1].starts_with("#### Scenario:") {
+                        markdown_until_next_part(after)
+                    } else {
+                        gherkin_until_next_scenario(after)
+                    };
+                    ScenarioText {
+                        name: s.name,
+                        anchor: s.anchor,
+                        text,
+                    }
+                })
+                .collect(),
+        })
+        .collect()
+}
+
+fn is_fence(line: &str) -> bool {
+    let t = line.trim_start();
+    t.starts_with("```") || t.starts_with("~~~")
+}
+
+fn is_gherkin_fence(line: &str) -> bool {
+    is_fence(line)
+        && line
+            .trim_start()
+            .trim_start_matches(['`', '~'])
+            .trim()
+            .eq_ignore_ascii_case("gherkin")
+}
+
+/// The lines up to a heading of level 4 or higher, or to a `gherkin` fence.
+fn markdown_until_next_part(lines: &[&str]) -> String {
+    let mut in_fence = false;
+    let mut out = Vec::new();
+    for line in lines {
+        if is_fence(line) {
+            if !in_fence && is_gherkin_fence(line) {
+                break;
+            }
+            in_fence = !in_fence;
+        } else if !in_fence {
+            let level = line.len() - line.trim_start_matches('#').len();
+            if (1..=4).contains(&level) && line[level..].starts_with(' ') {
+                break;
+            }
+        }
+        out.push(*line);
+    }
+    out.join("\n").trim().to_string()
+}
+
+/// The steps of a scenario in a `gherkin` fence, without their common indent. Tags just
+/// before the next scenario belong to that one and are left out.
+fn gherkin_until_next_scenario(lines: &[&str]) -> String {
+    let mut out: Vec<&str> = lines
+        .iter()
+        .copied()
+        .take_while(|line| {
+            let t = line.trim_start();
+            !(is_fence(line)
+                || ["Scenario:", "Scenario Outline:", "Example:", "Rule:"]
+                    .iter()
+                    .any(|k| t.starts_with(k)))
+        })
+        .collect();
+    while out.last().is_some_and(|l| {
+        let t = l.trim();
+        t.is_empty() || t.starts_with('@')
+    }) {
+        out.pop();
+    }
+    let indent = out
+        .iter()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| l.len() - l.trim_start().len())
+        .min()
+        .unwrap_or(0);
+    out.iter()
+        .map(|l| l.get(indent..).unwrap_or("").trim_end())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// Finds `### Requirement:` blocks and their scenarios: `#### Scenario:`
 /// headings, and `Scenario:` lines in a `gherkin` fence. Other code fences
 /// are ignored.
@@ -646,6 +761,22 @@ mod tests {
             ["given", "when", "then", "and"]
         );
         assert_eq!(blocks[0].scenarios[0].anchor.as_deref(), Some("S1"));
+    }
+
+    #[test]
+    fn each_requirement_and_scenario_has_its_own_text() {
+        let body = "### Requirement: A\nThe system SHALL a.\n\n```text\n# not a heading\n```\n\n#### Scenario: One {#S1}\n- **WHEN** x\n##### Note\nkept\n\n#### Scenario: Two\n- **THEN** y\n\n### Requirement: B\nIt SHALL b.\n\n```gherkin\nFeature: B\n  Scenario: Three {#S3}\n    Given a\n      | x |\n\n  @slow\n  Example: Four\n    Then b\n```\n\n## Other\ntext\n";
+        let texts = requirement_texts(body);
+        assert_eq!(
+            texts[0].statement,
+            "The system SHALL a.\n\n```text\n# not a heading\n```"
+        );
+        assert_eq!(texts[0].scenarios[0].text, "- **WHEN** x\n##### Note\nkept");
+        assert_eq!(texts[0].scenarios[1].text, "- **THEN** y");
+        assert_eq!(texts[1].statement, "It SHALL b.");
+        assert_eq!(texts[1].scenarios[0].anchor.as_deref(), Some("S3"));
+        assert_eq!(texts[1].scenarios[0].text, "Given a\n  | x |");
+        assert_eq!(texts[1].scenarios[1].text, "Then b");
     }
 
     #[test]

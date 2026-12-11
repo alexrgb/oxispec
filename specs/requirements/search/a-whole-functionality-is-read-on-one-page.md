@@ -22,3 +22,7 @@ The system SHALL print every requirement of one functionality with its scenarios
 #### Scenario: A requirement with no domain {#S4}
 - **WHEN** the ID of a requirement has no domain (`REQ-0003`)
 - **THEN** it is listed and read with its folder, or with `requirements` when it is in no folder
+
+#### Scenario: Scenarios as data {#S5}
+- **WHEN** `read` is run with a name and `--json`
+- **THEN** each requirement has `blocks`: for each `### Requirement:` its name and statement, and its scenarios, each with its name, anchor and text

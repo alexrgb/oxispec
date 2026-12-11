@@ -168,6 +168,11 @@ pub fn read(
                     "aliases": n.aliases,
                     "scenarios": n.requirements.iter().flat_map(|r| &r.scenarios)
                         .filter_map(|s| s.anchor.clone()).collect::<Vec<_>>(),
+                    "blocks": if n.requirements.is_empty() {
+                        Vec::new()
+                    } else {
+                        oxispec_core::parse::requirement_texts(text)
+                    },
                     "text": text,
                 })
             })
