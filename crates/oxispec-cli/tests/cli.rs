@@ -10873,3 +10873,34 @@ fn a_requirement_with_no_domain_is_listed_and_read() {
     assert!(!out.stdout.contains("REQ-null"), "{}", out.stdout);
     assert!(out.stdout.contains("billing"), "{}", out.stdout);
 }
+
+// verifies: REQ-SEARCH-0004.S5
+#[test]
+fn read_json_has_each_scenario_on_its_own() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    git(p, &["init", "-q", "-b", "main"]);
+    assert_eq!(run(p, &["init", "--preset", "standard"]).code, 0);
+    let folder = p.join("oxispec/requirements/auth");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(
+        folder.join("a.md"),
+        "---\r\nid: REQ-AUTH-0001\r\ntype: requirement\r\n---\r\n### Requirement: Sessions end\r\nThe system SHALL end idle sessions.\r\n\r\n#### Scenario: Idle admin {#S1}\r\n- **WHEN** 15 minutes pass\r\n- **THEN** the session ends\r\n\r\n```gherkin\r\nScenario: Active user\r\n  Given a click\r\n```\r\n",
+    )
+    .unwrap();
+    let v = json(&run(p, &["read", "auth", "--json"]));
+    assert_eq!(
+        v["requirements"][0]["blocks"],
+        serde_json::json!([{
+            "name": "Sessions end",
+            "statement": "The system SHALL end idle sessions.",
+            "scenarios": [
+                {"name": "Idle admin", "anchor": "S1",
+                 "text": "- **WHEN** 15 minutes pass\n- **THEN** the session ends"},
+                {"name": "Active user", "anchor": null, "text": "Given a click"},
+            ],
+        }])
+    );
+    // The fields that were there stay as they were.
+    assert_eq!(v["requirements"][0]["scenarios"], serde_json::json!(["S1"]));
+}

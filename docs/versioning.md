@@ -79,7 +79,7 @@ The software version tells you about the program. These surfaces have their own 
 | Surface | Version marker | Rule |
 |---|---|---|
 | **Project format** (`.oxispec/config.yaml` and the layout of spec files) | `format: N` in the config | The tool reads formats `N` and `N-1`. A newer format stops with "this project uses format N, upgrade oxispec". `oxispec migrate` upgrades, is repeatable, and has `--dry-run`. Raising `N` is a breaking change. |
-| **Machine output** (`check --json`, `show --json`) | `schema_version` integer in the output | Adding fields does not change it. Removing, renaming or changing the type of a field raises it. Consumers must ignore unknown fields. |
+| **Machine output** (`check --json`, `show --json`, `read --json`) | `schema_version` integer in the output | Adding fields does not change it. Removing, renaming or changing the type of a field raises it. Consumers must ignore unknown fields. |
 | **Check codes** (`E001`, `W001`) | The code itself | A code is never reused. A changed meaning gets a new code. Removing a check deprecates its code first. |
 | **Node IDs** | none | IDs never change and are never reused (design section 4). Content changes are tracked by hash and revision, not by ID. |
 | **Local index and cache** | Engine version and index format in the cache key | A mismatch triggers a rebuild. Caches are never migrated. |
