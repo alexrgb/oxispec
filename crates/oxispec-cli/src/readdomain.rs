@@ -31,18 +31,23 @@ fn folder_of(node: &Node) -> Option<String> {
 }
 
 /// What a functionality is called: its folder, or the domain of its IDs when it has no folder.
-fn group_of(node: &Node) -> Option<String> {
-    folder_of(node).or_else(|| domain_of(&node.id).map(|d| d.to_ascii_lowercase()))
+/// A requirement with neither (`REQ-0003` straight in `requirements/`) is in `requirements`.
+fn group_of(node: &Node) -> String {
+    folder_of(node)
+        .or_else(|| domain_of(&node.id).map(|d| d.to_ascii_lowercase()))
+        .unwrap_or_else(|| "requirements".to_string())
 }
 
-/// The functionalities of the requirements: their name, the domain their IDs use, and how many
-/// requirements each has.
-fn groups(graph: &Graph) -> BTreeMap<String, (String, usize)> {
-    let mut out: BTreeMap<String, (String, usize)> = BTreeMap::new();
+/// The functionalities of the requirements: their name, the domain their IDs use (none when no
+/// ID has one), and how many requirements each has.
+fn groups(graph: &Graph) -> BTreeMap<String, (Option<String>, usize)> {
+    let mut out: BTreeMap<String, (Option<String>, usize)> = BTreeMap::new();
     for n in graph.nodes.iter().filter(|n| n.ty == "requirement") {
-        if let (Some(g), Some(d)) = (group_of(n), domain_of(&n.id)) {
-            out.entry(g).or_insert((d, 0)).1 += 1;
+        let (domain, count) = out.entry(group_of(n)).or_default();
+        if domain.is_none() {
+            *domain = domain_of(&n.id);
         }
+        *count += 1;
     }
     out
 }
@@ -68,8 +73,7 @@ pub fn functionality<'a>(graph: &'a Graph, asked: &str) -> Vec<&'a Node> {
         .iter()
         .filter(|n| n.ty == "requirement")
         .filter(|n| {
-            group_of(n).is_some_and(|g| squashed(&g) == key)
-                || domain_of(&n.id).is_some_and(|d| squashed(&d) == key)
+            squashed(&group_of(n)) == key || domain_of(&n.id).is_some_and(|d| squashed(&d) == key)
         })
         .collect()
 }
@@ -226,7 +230,7 @@ pub fn read(
     Ok(())
 }
 
-fn list_domains(all: &BTreeMap<String, (String, usize)>, json_output: bool) -> Result<()> {
+fn list_domains(all: &BTreeMap<String, (Option<String>, usize)>, json_output: bool) -> Result<()> {
     if json_output {
         let list: Vec<_> = all
             .iter()
@@ -240,7 +244,8 @@ fn list_domains(all: &BTreeMap<String, (String, usize)>, json_output: bool) -> R
         outln!("no requirements yet");
     }
     for (g, (d, n)) in all {
-        outln!("{g:<32} REQ-{d:<24} {n} requirement(s)");
+        let ids = d.as_ref().map_or(String::new(), |d| format!("REQ-{d}"));
+        outln!("{g:<32} {ids:<28} {n} requirement(s)");
     }
     Ok(())
 }
