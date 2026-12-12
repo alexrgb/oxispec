@@ -5098,6 +5098,220 @@ fn the_http_server_needs_a_token_and_answers_the_protocol() {
     assert_eq!(http(&server, "POST", "/mcp", &headers, &big).0, 413);
 }
 
+/// A `GET` to the JSON API with a token. Returns the status and the parsed body.
+fn api_get(server: &HttpServer, token: &str, path: &str) -> (u16, serde_json::Value) {
+    let auth = format!("Bearer {token}");
+    let (status, body) = http(server, "GET", path, &[("Authorization", &auth)], "");
+    (status, serde_json::from_str(&body).unwrap_or_default())
+}
+
+// verifies: REQ-SERVE-0005.S1
+#[test]
+fn the_json_api_answers_the_tree_a_node_a_search_and_the_structure() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    project_with_two_requirements_and_an_adr(p);
+    assert_eq!(
+        run(p, &["link", "REQ-AUTH-0001", "decided-by", "ADR-0001"]).code,
+        0
+    );
+    let token = make_token(p, "web", None);
+    let server = start_server(p, &[]);
+
+    let (status, tree) = api_get(&server, &token, "/api/v1/tree");
+    assert_eq!(status, 200, "{tree}");
+    let nodes = tree["nodes"].as_array().unwrap();
+    let ids: Vec<&str> = nodes.iter().map(|n| n["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, ["ADR-0001", "REQ-AUTH-0001", "REQ-AUTH-0002"]);
+    let first = &nodes[1];
+    assert_eq!(first["type"], "requirement");
+    assert_eq!(first["title"], "Admin session timeout");
+    assert!(first["status"].is_string() && first["path"].as_str().unwrap().ends_with(".md"));
+
+    let (status, node) = api_get(&server, &token, "/api/v1/nodes/ADR-0001");
+    assert_eq!(status, 200, "{node}");
+    assert_eq!(node["node"]["id"], "ADR-0001");
+    assert_eq!(node["incoming"][0]["id"], "REQ-AUTH-0001");
+    assert!(node["text"].as_str().unwrap().contains("Use Postgres"));
+
+    let (status, found) = api_get(
+        &server,
+        &token,
+        "/api/v1/search?q=Admin%20session&type=requirement&limit=5",
+    );
+    assert_eq!(status, 200, "{found}");
+    let hits = found["hits"].as_array().unwrap();
+    assert_eq!(hits[0]["id"], "REQ-AUTH-0001", "{found}");
+    assert!(hits.len() <= 5);
+    let (_, plus) = api_get(&server, &token, "/api/v1/search?q=Admin+session");
+    assert_eq!(plus["hits"][0]["id"], "REQ-AUTH-0001", "{plus}");
+
+    let (status, structure) = api_get(&server, &token, "/api/v1/structure");
+    assert_eq!(status, 200, "{structure}");
+    assert!(structure.is_object() && !structure.as_object().unwrap().is_empty());
+}
+
+// verifies: REQ-SERVE-0005.S2
+#[test]
+fn the_json_api_answers_bad_requests_and_accepts_only_get() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    project_with_two_requirements_and_an_adr(p);
+    let token = make_token(p, "web", None);
+    let server = start_server(p, &[]);
+
+    let (status, _) = api_get(&server, &token, "/api/v1/nodes/REQ-NOPE-0001");
+    assert_eq!(status, 404);
+    for path in [
+        "/api/v1/elsewhere",
+        "/api/v1/nodes",
+        "/api/v1/nodes/a/b",
+        "/api/v1/nodes/%zz",
+        "/api/v2/tree",
+    ] {
+        assert_eq!(api_get(&server, &token, path).0, 404, "{path}");
+    }
+    let (status, body) = api_get(&server, &token, "/api/v1/search");
+    assert_eq!(status, 400);
+    assert!(body["error"].as_str().unwrap().contains("`q`"), "{body}");
+    let (status, body) = api_get(&server, &token, "/api/v1/search?q=a&limit=many");
+    assert_eq!(status, 400);
+    assert!(body["error"].as_str().unwrap().contains("limit"), "{body}");
+
+    let auth = format!("Bearer {token}");
+    let headers = [("Authorization", auth.as_str())];
+    for method in ["POST", "PUT", "DELETE"] {
+        let (status, _) = http(&server, method, "/api/v1/tree", &headers, "{}");
+        assert_eq!(status, 405, "{method}");
+    }
+}
+
+// verifies: REQ-SERVE-0006.S1
+#[test]
+fn the_json_api_needs_a_token_and_is_audited_without_the_words_searched() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    project_with_two_requirements_and_an_adr(p);
+    let good = make_token(p, "web", None);
+    let gone = make_token(p, "old", None);
+    let server = start_server(p, &[]);
+    assert_eq!(api_get(&server, &gone, "/api/v1/tree").0, 200);
+    assert_eq!(run(p, &["token", "revoke", "old"]).code, 0);
+
+    // No token, a wrong one and a revoked one are all refused, also on a route that does not exist.
+    for path in ["/api/v1/tree", "/api/v1/elsewhere"] {
+        assert_eq!(http(&server, "GET", path, &[], "").0, 401, "{path}");
+        assert_eq!(api_get(&server, "oxs_wrong", path).0, 401, "{path}");
+        assert_eq!(api_get(&server, &gone, path).0, 401, "{path}");
+    }
+    let rebinding = [
+        ("Host", "evil.example"),
+        ("Authorization", &format!("Bearer {good}")),
+    ];
+    assert_eq!(http(&server, "GET", "/api/v1/tree", &rebinding, "").0, 403);
+
+    assert_eq!(
+        api_get(&server, &good, "/api/v1/nodes/REQ-AUTH-0001").0,
+        200
+    );
+    assert_eq!(
+        api_get(&server, &good, "/api/v1/search?q=confidentialwords").0,
+        200
+    );
+    assert_eq!(
+        api_get(&server, &good, "/api/v1/nodes/REQ-NOPE-0001").0,
+        404
+    );
+
+    let log = fs::read_to_string(p.join(".oxispec/server/audit.jsonl")).unwrap();
+    let entries: Vec<serde_json::Value> = log
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    let by = |route: &str, outcome: &str| {
+        entries
+            .iter()
+            .filter(|e| e["route"] == route && e["outcome"] == outcome)
+            .count()
+    };
+    assert_eq!(by("tree", "ok"), 1, "{log}");
+    assert_eq!(by("search", "ok"), 1, "{log}");
+    assert_eq!(by("nodes", "ok"), 1, "{log}");
+    assert_eq!(by("nodes", "denied"), 1, "{log}");
+    let read = entries
+        .iter()
+        .find(|e| e["route"] == "nodes" && e["outcome"] == "ok")
+        .unwrap();
+    assert_eq!(
+        (read["principal"].as_str(), read["node"].as_str()),
+        (Some("web"), Some("REQ-AUTH-0001"))
+    );
+    assert!(
+        entries.iter().any(|e| e["outcome"] == "unauthenticated"),
+        "{log}"
+    );
+    assert!(
+        !log.contains("confidentialwords") && !log.contains(&good),
+        "{log}"
+    );
+}
+
+// verifies: REQ-SERVE-0006.S2
+#[test]
+fn a_limited_token_sees_through_the_json_api_only_what_it_may_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    project_with_two_requirements_and_an_adr(p);
+    assert_eq!(
+        run(p, &["link", "REQ-AUTH-0001", "decided-by", "ADR-0001"]).code,
+        0
+    );
+    let adr_only = make_token(p, "adr-only", Some("adr"));
+    let server = start_server(p, &[]);
+
+    let (_, tree) = api_get(&server, &adr_only, "/api/v1/tree");
+    let ids: Vec<&str> = tree["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| n["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["ADR-0001"], "{tree}");
+
+    // A hidden node and one that is not there are answered alike.
+    let (status, hidden) = api_get(&server, &adr_only, "/api/v1/nodes/REQ-AUTH-0001");
+    let (missing_status, missing) = api_get(&server, &adr_only, "/api/v1/nodes/REQ-NOPE-0001");
+    assert_eq!((status, &hidden), (404, &missing));
+    assert_eq!(missing_status, 404);
+    // The whole-project counts are not offered.
+    assert_eq!(api_get(&server, &adr_only, "/api/v1/structure").0, 404);
+
+    // The link from a hidden requirement shows as a stub; nothing of it leaks.
+    let (status, adr) = api_get(&server, &adr_only, "/api/v1/nodes/ADR-0001");
+    assert_eq!(status, 200, "{adr}");
+    assert_eq!(adr["incoming"][0]["id"], "[restricted node]", "{adr}");
+    assert!(adr.get("trace").is_none(), "{adr}");
+    let text = adr.to_string();
+    assert!(
+        !text.contains("REQ-AUTH-0001") && !text.contains("Admin session"),
+        "{text}"
+    );
+
+    // Search is narrowed in the index: no hidden hits, no counts of the whole index.
+    let (_, none) = api_get(&server, &adr_only, "/api/v1/search?q=session");
+    assert_eq!(none["hits"].as_array().unwrap().len(), 0, "{none}");
+    assert!(none.get("index").is_none(), "{none}");
+    let (_, some) = api_get(&server, &adr_only, "/api/v1/search?q=Postgres");
+    assert_eq!(some["hits"][0]["id"], "ADR-0001", "{some}");
+    let (status, other) = api_get(
+        &server,
+        &adr_only,
+        "/api/v1/search?q=session&type=requirement",
+    );
+    assert_eq!(status, 200);
+    assert_eq!(other["hits"].as_array().unwrap().len(), 0, "{other}");
+}
+
 // verifies: REQ-SERVE-0004.S1
 #[test]
 fn a_limited_token_sees_only_its_types_and_nothing_that_reveals_the_rest() {

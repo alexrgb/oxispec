@@ -23,6 +23,7 @@ use serde_json::{Value, json};
 use tiny_http::{Header, Method, Request, Response, StatusCode};
 
 use crate::mcp::{Server, error};
+use crate::webapi;
 
 /// The largest request body.
 const MAX_BODY: u64 = 1024 * 1024;
@@ -240,6 +241,9 @@ impl State<'_> {
         if path == "/health" && *request.method() == Method::Get {
             return plain(request, 200, "ok");
         }
+        if path.starts_with("/api/v1") {
+            return self.handle_api(request, &path, peer);
+        }
         if path != "/mcp" {
             return plain(request, 404, "not found");
         }
@@ -253,29 +257,10 @@ impl State<'_> {
             return;
         }
 
-        // Who is asking. The file is read each time, so a revoked token stops working at once.
-        let store = match Store::load(self.root) {
-            Ok(store) => store,
-            Err(e) => {
-                eprintln!("{e}");
-                return plain(request, 500, "the token file cannot be read");
-            }
+        let (policy, name) = match self.identify(&request) {
+            Ok(who) => who,
+            Err(refusal) => return self.refuse(request, refusal, &peer),
         };
-        let presented = header(&request, "Authorization")
-            .and_then(|v| v.strip_prefix("Bearer ").map(|t| t.trim().to_string()));
-        let Some(token) = presented.as_deref().and_then(|t| store.authenticate(t)) else {
-            self.audit.record(json!({
-                "time": now(), "principal": null, "peer": peer, "outcome": "unauthenticated",
-            }));
-            let challenge = Header::from_bytes("WWW-Authenticate", "Bearer").expect("a header");
-            let _ = request.respond(
-                Response::from_string("a valid bearer token is required")
-                    .with_status_code(401)
-                    .with_header(challenge),
-            );
-            return;
-        };
-        let policy = Policy::for_token(token);
 
         let mut body = String::new();
         let read = request
@@ -298,7 +283,7 @@ impl State<'_> {
             Ok(message) => {
                 let reply = self.mcp.handle(&message, &policy);
                 self.audit
-                    .record(audit_entry(&token.name, &message, &policy, reply.as_ref()));
+                    .record(audit_entry(&name, &message, &policy, reply.as_ref()));
                 reply
             }
             Err(e) => Some(error(Value::Null, -32700, &format!("parse error: {e}"))),
@@ -309,6 +294,103 @@ impl State<'_> {
             }
             None => request.respond(Response::from_string("").with_status_code(202)),
         };
+    }
+}
+
+/// Why a request is turned away before it is read.
+enum Refusal {
+    /// No token, or one that is not known (or was revoked).
+    Unauthenticated,
+    /// The file of tokens cannot be read.
+    Unreadable,
+}
+
+impl State<'_> {
+    /// Who is asking. The file is read each time, so a revoked token stops working at once.
+    fn identify(&self, request: &Request) -> Result<(Policy, String), Refusal> {
+        let store = Store::load(self.root).map_err(|e| {
+            eprintln!("{e}");
+            Refusal::Unreadable
+        })?;
+        let presented = header(request, "Authorization")
+            .and_then(|v| v.strip_prefix("Bearer ").map(|t| t.trim().to_string()));
+        presented
+            .as_deref()
+            .and_then(|t| store.authenticate(t))
+            .map(|token| (Policy::for_token(token), token.name.clone()))
+            .ok_or(Refusal::Unauthenticated)
+    }
+
+    fn refuse(&self, request: Request, refusal: Refusal, peer: &Option<String>) {
+        match refusal {
+            Refusal::Unreadable => plain(request, 500, "the token file cannot be read"),
+            Refusal::Unauthenticated => {
+                self.audit.record(json!({
+                    "time": now(), "principal": null, "peer": peer, "outcome": "unauthenticated",
+                }));
+                let challenge = Header::from_bytes("WWW-Authenticate", "Bearer").expect("a header");
+                let _ = request.respond(
+                    Response::from_string("a valid bearer token is required")
+                        .with_status_code(401)
+                        .with_header(challenge),
+                );
+            }
+        }
+    }
+
+    // spec: REQ-SERVE-0005
+    // spec: REQ-SERVE-0006
+    /// The read-only JSON API of the web app. The token is checked before the route is
+    /// looked at, so a caller with none learns nothing about which routes exist.
+    fn handle_api(&self, request: Request, path: &str, peer: Option<String>) {
+        let (policy, name) = match self.identify(&request) {
+            Ok(who) => who,
+            Err(refusal) => return self.refuse(request, refusal, &peer),
+        };
+        if *request.method() != Method::Get {
+            let allow = Header::from_bytes("Allow", "GET").expect("a header");
+            let _ = request.respond(
+                Response::from_string("use GET")
+                    .with_status_code(405)
+                    .with_header(allow),
+            );
+            return;
+        }
+        let query = request
+            .url()
+            .split_once('?')
+            .map_or("", |(_, q)| q)
+            .to_string();
+        let route = webapi::route(path);
+        let reply = match &route {
+            Some(route) => webapi::answer(self.mcp, route, &query, &policy),
+            None => webapi::Reply {
+                status: 404,
+                body: json!({"error": "not found"}),
+            },
+        };
+        let outcome = match reply.status {
+            200 => "ok",
+            404 => "denied",
+            _ => "error",
+        };
+        self.audit.record(json!({
+            "time": now(),
+            "principal": name,
+            "method": "GET",
+            "route": route.as_ref().map(|r| r.name),
+            "node": route.as_ref().and_then(|r| r.node.clone()),
+            "outcome": outcome,
+        }));
+        let _ = request.respond(
+            Response::from_string(reply.body.to_string())
+                .with_status_code(reply.status)
+                .with_header(json_header())
+                .with_header(Header::from_bytes("Cache-Control", "no-store").expect("a header"))
+                .with_header(
+                    Header::from_bytes("X-Content-Type-Options", "nosniff").expect("a header"),
+                ),
+        );
     }
 }
 

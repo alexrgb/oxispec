@@ -446,7 +446,7 @@ impl Server<'_> {
         tools
     }
 
-    fn call(&self, name: &str, args: &Value, policy: &Policy) -> Result<String> {
+    pub(crate) fn call(&self, name: &str, args: &Value, policy: &Policy) -> Result<String> {
         match name {
             "spec_search" => {
                 let query = text_arg(args, "query")?;
@@ -703,7 +703,7 @@ impl Server<'_> {
         }
     }
 
-    fn graph(&self, at: Option<&str>) -> Result<Graph> {
+    pub(crate) fn graph(&self, at: Option<&str>) -> Result<Graph> {
         match at {
             Some(spec) => {
                 let rev = git::resolve_rev(self.root, spec)?;
