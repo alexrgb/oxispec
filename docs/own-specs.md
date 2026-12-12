@@ -20,7 +20,7 @@ OxiSpec describes itself with OxiSpec. The `specs/` folder (the project predates
 | `REQ-API-0001` to `0006` | Operations come from the requirements; a description is compared with them; an operation has a card; removing from the API is breaking; a running service can be compared; an operation says what happens to a caller who may not use it |
 | `REQ-LINK-0001`, `0002` | A link is added to the node and nothing else changes; links added at the same time are all kept |
 | `REQ-HISTORY-0001`, `0002` | History follows a node through git; history needs a git repository |
-| `REQ-SERVE-0001` to `0004` | A token keeps only a hash; the server refuses an unsafe start; every request needs a token and is audited; a limited token sees only its types |
+| `REQ-SERVE-0001` to `0006` | A token keeps only a hash; the server refuses an unsafe start; every request needs a token and is audited; a limited token sees only its types; the server answers a read-only JSON API under `/api/v1/`, with the same access rules |
 | `REQ-SITE-0001` to `0005` | A site has a page for each node; it can show the specs at a revision; it can hold every release; one site shows all the products; links between products can be followed |
 | `REQ-RESULTS-0001` | Test results say which scenarios pass |
 | `REQ-CLAIMS-0001`, `0002` | Conflicting claims are an error unless one overrides; claims are listed with the vocabulary |
