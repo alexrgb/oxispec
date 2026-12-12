@@ -1,8 +1,10 @@
 ---
 id: ADR-0010
 type: adr
-status: proposed
+status: accepted
 date: 2026-12-12
+approved_by: alexrgb
+approved_on: 2026-12-12
 links:
   amends: [ADR-0009]
 ---
