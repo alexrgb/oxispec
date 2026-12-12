@@ -1,0 +1,31 @@
+{
+  "name": "oxispec-web",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "The web app of oxispec: React on a design system of tokens. Built files go to crates/oxispec-cli/assets/web.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "check:styles": "node scripts/check-styles.ts",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm run check:styles && npm run test",
+    "stories": "ladle serve",
+    "stories:build": "ladle build"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@ladle/react": "5.1.1",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "typescript": "7.0.2",
+    "vite": "8.4.2",
+    "vitest": "5.1.2"
+  }
+}

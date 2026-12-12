@@ -25,6 +25,20 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
+### The web app
+
+Building or installing oxispec needs no Node. Changing the web app (`web/`) does: Node 24 (see `web/.node-version`) and npm.
+
+```bash
+cd web
+npm ci
+npm run check    # types, the check on styles, tests
+npm run build    # writes crates/oxispec-cli/assets/web; commit it with the change
+npm run stories  # the components, one by one, with Ladle
+```
+
+CI fails when `crates/oxispec-cli/assets/web` is not the build of the sources. [docs/web.md](docs/web.md) says how the app is laid out.
+
 ## Making a change
 
 1. Branch from `main`. Names: `feat/<n>-<slug>` for an iteration, `fix/<slug>`, `docs/<slug>`, `ci/<slug>`.

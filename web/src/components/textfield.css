@@ -1,0 +1,43 @@
+[data-ui="textfield"] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-family: var(--font-family-sans);
+}
+
+[data-ui="textfield"] label {
+  color: var(--text-muted);
+  font-size: var(--font-size-1);
+  font-weight: var(--font-weight-medium);
+}
+
+[data-ui="textfield"] input {
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--border-strong);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+  color: var(--text);
+  font-family: inherit;
+  font-size: var(--font-size-2);
+}
+
+[data-ui="textfield"] input:focus-visible {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+[data-ui="textfield"] [data-part="error"] {
+  margin: 0;
+  color: var(--status-deprecated);
+  font-size: var(--font-size-1);
+}
+
+[data-ui="textfield"][data-state="invalid"] input {
+  border-color: var(--status-deprecated);
+}
+
+[data-ui="textfield"][data-state="disabled"] input {
+  background: var(--surface-sunken);
+  color: var(--text-muted);
+  cursor: not-allowed;
+}

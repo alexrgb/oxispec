@@ -1,0 +1,22 @@
+/* The dark theme: sets every semantic token of the design system. */
+:root[data-theme="dark"] {
+  --surface: var(--palette-gray-900);
+  --surface-raised: var(--palette-gray-800);
+  --surface-sunken: var(--palette-gray-800);
+  --text: var(--palette-gray-50);
+  --text-muted: var(--palette-gray-300);
+  --text-on-accent: var(--palette-gray-900);
+  --border: var(--palette-gray-700);
+  --border-strong: var(--palette-gray-400);
+  --accent: var(--palette-blue-300);
+  --accent-hover: var(--palette-blue-200);
+  --focus-ring: var(--palette-blue-300);
+  --status-draft: var(--palette-gray-300);
+  --status-proposed: var(--palette-amber-300);
+  --status-accepted: var(--palette-green-300);
+  --status-deprecated: var(--palette-red-300);
+  --type-requirement: var(--palette-blue-300);
+  --type-adr: var(--palette-violet-300);
+  --type-test-case: var(--palette-green-300);
+  --type-risk: var(--palette-amber-300);
+}

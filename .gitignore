@@ -5,3 +5,7 @@
 # Editors
 .idea/
 .vscode/
+
+# The web app
+web/node_modules/
+web/build/

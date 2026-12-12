@@ -1,0 +1,59 @@
+[data-ui="button"] {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border: var(--border-width) solid var(--border-strong);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+  color: var(--text);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-2);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-tight);
+  cursor: pointer;
+  transition:
+    background var(--motion-fast) var(--motion-easing),
+    border-color var(--motion-fast) var(--motion-easing);
+}
+
+[data-ui="button"]:hover {
+  border-color: var(--accent);
+}
+
+[data-ui="button"]:focus-visible {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+[data-ui="button"][data-variant="primary"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--text-on-accent);
+}
+
+[data-ui="button"][data-variant="primary"]:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+[data-ui="button"][data-variant="quiet"] {
+  background: transparent;
+  border-color: transparent;
+}
+
+[data-ui="button"][data-state="pressed"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+[data-ui="button"][data-variant="primary"][data-state="pressed"] {
+  color: var(--text-on-accent);
+}
+
+[data-ui="button"][data-state="disabled"] {
+  color: var(--text-muted);
+  border-color: var(--border);
+  background: var(--surface-sunken);
+  cursor: not-allowed;
+}
