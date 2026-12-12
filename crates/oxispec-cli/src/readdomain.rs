@@ -96,7 +96,7 @@ pub fn names(graph: &Graph) -> Vec<String> {
 }
 
 /// The text of a node without its front matter.
-fn body_of(root: &Path, node: &Node) -> Result<String> {
+pub(crate) fn body_of(root: &Path, node: &Node) -> Result<String> {
     let raw = std::fs::read_to_string(root.join(&node.path))
         .with_context(|| format!("cannot read {}", node.path.display()))?
         .replace("\r\n", "\n");

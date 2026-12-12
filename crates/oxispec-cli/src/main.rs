@@ -28,6 +28,7 @@ mod connect;
 mod context;
 mod debt;
 mod entities;
+mod export;
 mod fetch;
 mod formats;
 mod git;
@@ -658,6 +659,32 @@ enum Command {
         product: Option<String>,
         #[arg(long)]
         json: bool,
+    },
+    /// Write the nodes of the project as one JSON document: type, title, status, path, links, the
+    /// nodes that link to each, the text, and for requirements each requirement and scenario on
+    /// its own. Without a choice, the whole project
+    Export {
+        /// The nodes to export. Default: every node
+        ids: Vec<String>,
+        /// The format of the document
+        #[arg(long, default_value = "json", value_parser = ["json"])]
+        format: String,
+        /// Only nodes of this type, such as `requirement` or `adr`
+        #[arg(long = "type")]
+        ty: Option<String>,
+        /// Only the requirements of this functionality (a folder of requirements, or the domain
+        /// of their IDs)
+        #[arg(long)]
+        functionality: Option<String>,
+        /// Add to each node the code that implements it and the tests that verify it
+        #[arg(long)]
+        with_trace: bool,
+        /// Write the document to this file (its folder is created). Default: standard output
+        #[arg(long)]
+        out: Option<PathBuf>,
+        /// Read this product of a monorepo (a folder below this project with a project of its own)
+        #[arg(long)]
+        product: Option<String>,
     },
     /// Show a node, its links, and the nodes that link to it
     Show {
@@ -2255,6 +2282,28 @@ fn run(cli: Cli) -> Result<ExitCode> {
                 domain.as_deref(),
                 status.as_deref(),
                 json,
+                cache,
+            )?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Export {
+            ids,
+            format: _,
+            ty,
+            functionality,
+            with_trace,
+            out,
+            product,
+        } => {
+            export::export(
+                &scope::choose(&project_root(cli.root.as_deref())?, product.as_deref())?,
+                &export::Request {
+                    ids: &ids,
+                    ty: ty.as_deref(),
+                    functionality: functionality.as_deref(),
+                    with_trace,
+                    out: out.as_deref(),
+                },
                 cache,
             )?;
             Ok(ExitCode::SUCCESS)
