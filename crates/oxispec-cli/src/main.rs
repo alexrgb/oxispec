@@ -52,6 +52,7 @@ mod status;
 mod testplan;
 mod testruns;
 mod trace;
+mod webapi;
 
 #[derive(Parser)]
 #[command(

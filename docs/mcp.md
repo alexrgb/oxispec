@@ -74,6 +74,17 @@ The text of an allowed node is shown as written, so a hidden ID quoted in its pr
 
 **Network.** The server listens on `127.0.0.1:7878` and accepts only requests addressed to `localhost`, which stops a web page from reaching it through a DNS name that points at your machine. It does not speak TLS, so it refuses any other address unless you pass `--behind-tls-proxy`, which says that a proxy in front encrypts the traffic and sets the `Host` header. Requests are limited to 1 MiB, and there is no rate limit yet.
 
+**A JSON API for readers.** The same server answers `GET` requests under `/api/v1/`, for the web app that ADR-0009 plans and for any program that wants the specs as JSON. It takes the same bearer token, in the `Authorization` header, and the token is checked before the route is looked at. Each route is the answer of a tool above, so the two cannot differ:
+
+| Route | Answer |
+|---|---|
+| `/api/v1/tree` | every node the token may read, sorted by ID: `id`, `type`, `title`, `status`, `path` |
+| `/api/v1/nodes/ID` | what `spec_get` returns (`node`, `incoming`, `text`), and for a token that is not limited, `trace`: the code that implements the node and the tests that verify it |
+| `/api/v1/search?q=WORDS` | what `spec_search` returns; `type`, `status` and `limit` narrow it, and `+` or `%20` is a space |
+| `/api/v1/structure` | what `spec_status` returns |
+
+A failure is `{"error": "..."}`: 400 for an argument that is wrong, 404 for a node that does not exist, for one a limited token may not read, for a route that does not exist and, for a limited token, for `structure`, 405 with `Allow: GET` for any other method. A limited token follows the rules above: its tree and its search hold only its types, and a link to a node it may not read shows as `[restricted node]`. Each request is in the audit log with the route and the node, and not the words searched.
+
 Not built yet: logins through an identity provider (OIDC), policies beyond node types, and writes through the server. See the [design](design.md#17-access-control-rbac-plus-abac).
 
 ## Resources and prompts
