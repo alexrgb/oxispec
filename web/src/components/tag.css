@@ -1,0 +1,45 @@
+[data-ui="tag"] {
+  --tag-colour: var(--text-muted);
+  display: inline-block;
+  padding: 0 var(--space-2);
+  border: var(--border-width) solid var(--tag-colour);
+  border-radius: var(--radius-1);
+  background: color-mix(in srgb, var(--tag-colour) 12%, transparent);
+  color: var(--tag-colour);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-1);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-normal);
+}
+
+[data-ui="tag"][data-variant="status"][data-state="draft"] {
+  --tag-colour: var(--status-draft);
+}
+
+[data-ui="tag"][data-variant="status"][data-state="proposed"] {
+  --tag-colour: var(--status-proposed);
+}
+
+[data-ui="tag"][data-variant="status"][data-state="accepted"] {
+  --tag-colour: var(--status-accepted);
+}
+
+[data-ui="tag"][data-variant="status"][data-state="deprecated"] {
+  --tag-colour: var(--status-deprecated);
+}
+
+[data-ui="tag"][data-variant="type"][data-state="requirement"] {
+  --tag-colour: var(--type-requirement);
+}
+
+[data-ui="tag"][data-variant="type"][data-state="adr"] {
+  --tag-colour: var(--type-adr);
+}
+
+[data-ui="tag"][data-variant="type"][data-state="test-case"] {
+  --tag-colour: var(--type-test-case);
+}
+
+[data-ui="tag"][data-variant="type"][data-state="risk"] {
+  --tag-colour: var(--type-risk);
+}

@@ -1,0 +1,164 @@
+/*
+  The tokens of the design system. Every colour, type, space, radius, border, shadow and motion
+  value of the app is named here, and the styles of components use these names and no value of
+  their own (`npm run check:styles` fails on one that does).
+
+  Two layers. The basic layer is a palette and scales. The semantic layer names what a value is
+  used for; a theme sets the semantic layer, and so needs little more than that. Every token has
+  a line that says what it is for, which the gallery shows.
+*/
+
+:root {
+  /* @layer basic */
+
+  /* Palette: greys, from white to near black */
+  --palette-gray-0: #ffffff;
+  /* Palette: lightest grey, for sunken areas */
+  --palette-gray-50: #f6f7f9;
+  /* Palette: light grey, for hairlines */
+  --palette-gray-200: #dfe3e8;
+  /* Palette: mid grey, for strong borders */
+  --palette-gray-400: #9aa3af;
+  /* Palette: dark grey, for muted text on light surfaces */
+  --palette-gray-600: #4b5563;
+  /* Palette: very dark grey, for raised dark surfaces */
+  --palette-gray-800: #1f2937;
+  /* Palette: near black, for text on light and for dark surfaces */
+  --palette-gray-900: #111827;
+  /* Palette: dark grey for hairlines on dark surfaces */
+  --palette-gray-700: #374151;
+  /* Palette: light grey for muted text on dark surfaces */
+  --palette-gray-300: #b6bdc8;
+  /* Palette: blue for the accent on light surfaces */
+  --palette-blue-600: #1d4ed8;
+  /* Palette: darker blue for the accent when hovered on light surfaces */
+  --palette-blue-700: #1e40af;
+  /* Palette: light blue for the accent on dark surfaces */
+  --palette-blue-300: #8fb4ff;
+  /* Palette: lighter blue for the accent when hovered on dark surfaces */
+  --palette-blue-200: #bcd1ff;
+  /* Palette: green for what is done or accepted, on light surfaces */
+  --palette-green-700: #15803d;
+  /* Palette: green for what is done or accepted, on dark surfaces */
+  --palette-green-300: #6ee7a0;
+  /* Palette: amber for what waits, on light surfaces */
+  --palette-amber-700: #b45309;
+  /* Palette: amber for what waits, on dark surfaces */
+  --palette-amber-300: #fcd34d;
+  /* Palette: red for what is wrong or ended, on light surfaces */
+  --palette-red-700: #b91c1c;
+  /* Palette: red for what is wrong or ended, on dark surfaces */
+  --palette-red-300: #fca5a5;
+  /* Palette: violet for a kind of node, on light surfaces */
+  --palette-violet-700: #6d28d9;
+  /* Palette: violet for a kind of node, on dark surfaces */
+  --palette-violet-300: #c4b5fd;
+
+  /* Space: the smallest step, between a label and what it names */
+  --space-1: 0.25rem;
+  /* Space: inside a small control, between related items */
+  --space-2: 0.5rem;
+  /* Space: the usual gap between parts of a component */
+  --space-3: 0.75rem;
+  /* Space: padding of a panel */
+  --space-4: 1rem;
+  /* Space: between sections */
+  --space-5: 1.5rem;
+  /* Space: the page margin */
+  --space-6: 2.5rem;
+
+  /* Radius: for tags and small marks */
+  --radius-1: 0.25rem;
+  /* Radius: for controls and panels */
+  --radius-2: 0.5rem;
+  /* Radius: for a pill shape */
+  --radius-round: 62.5rem;
+
+  /* Size: the widest a page of text gets */
+  --size-page: 64rem;
+  /* Size: the widest a form field or a column of controls gets */
+  --size-column: 24rem;
+
+  /* Border: the width of a line around a control or a panel */
+  --border-width: 1px;
+  /* Border: the width of the focus ring */
+  --focus-width: 2px;
+  /* Border: the gap between a control and its focus ring */
+  --focus-offset: 2px;
+
+  /* Type: the family of body text and controls */
+  --font-family-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  /* Type: the family of code and IDs */
+  --font-family-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* Type: small print, tags */
+  --font-size-1: 0.8125rem;
+  /* Type: body text and controls */
+  --font-size-2: 0.9375rem;
+  /* Type: a lead line */
+  --font-size-3: 1.125rem;
+  /* Type: a section heading */
+  --font-size-4: 1.5rem;
+  /* Type: the page heading */
+  --font-size-5: 2rem;
+  /* Type: regular weight */
+  --font-weight-regular: 400;
+  /* Type: weight of labels and controls */
+  --font-weight-medium: 600;
+  /* Type: line height of headings and controls */
+  --line-height-tight: 1.25;
+  /* Type: line height of running text */
+  --line-height-normal: 1.55;
+
+  /* Shadow: a panel above the page */
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 12%), 0 1px 3px rgb(0 0 0 / 10%);
+  /* Shadow: a menu or a dialog above a panel */
+  --shadow-2: 0 4px 12px rgb(0 0 0 / 18%), 0 2px 4px rgb(0 0 0 / 12%);
+
+  /* Motion: a quick change, such as a hover */
+  --motion-fast: 120ms;
+  /* Motion: a change the eye should follow */
+  --motion-normal: 240ms;
+  /* Motion: the easing of both */
+  --motion-easing: cubic-bezier(0.2, 0, 0, 1);
+
+  /* @layer semantic */
+
+  /* Surface: the page */
+  --surface: var(--palette-gray-0);
+  /* Surface: a panel or a card above the page */
+  --surface-raised: var(--palette-gray-0);
+  /* Surface: an area set into the page, such as a code block or a tree */
+  --surface-sunken: var(--palette-gray-50);
+  /* Text: the main text */
+  --text: var(--palette-gray-900);
+  /* Text: secondary text, such as a path or a count */
+  --text-muted: var(--palette-gray-600);
+  /* Text: text on the accent colour */
+  --text-on-accent: var(--palette-gray-0);
+  /* Border: a hairline between parts */
+  --border: var(--palette-gray-200);
+  /* Border: the edge of a control */
+  --border-strong: var(--palette-gray-400);
+  /* Accent: links, the main button, the selected item */
+  --accent: var(--palette-blue-600);
+  /* Accent: the accent when hovered */
+  --accent-hover: var(--palette-blue-700);
+  /* Focus: the ring around the control that has the focus */
+  --focus-ring: var(--palette-blue-600);
+  /* Status: a draft */
+  --status-draft: var(--palette-gray-600);
+  /* Status: proposed */
+  --status-proposed: var(--palette-amber-700);
+  /* Status: accepted */
+  --status-accepted: var(--palette-green-700);
+  /* Status: deprecated, superseded or rejected */
+  --status-deprecated: var(--palette-red-700);
+  /* Kind of node: a requirement */
+  --type-requirement: var(--palette-blue-600);
+  /* Kind of node: a decision */
+  --type-adr: var(--palette-violet-700);
+  /* Kind of node: a test case */
+  --type-test-case: var(--palette-green-700);
+  /* Kind of node: a risk or a debt item */
+  --type-risk: var(--palette-amber-700);
+}

@@ -55,6 +55,33 @@ jobs:
       - run: cargo run --locked --bin oxispec -- check
       - run: cargo run --locked --bin oxispec -- coverage --fail-under 100
 
+  # The web app (web/): types, the check on styles, tests, and the built files that the binary
+  # will carry, which must be the build of the sources.
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: web/.node-version
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+      - name: The committed build is the build of the sources
+        run: |
+          changed="$(git status --porcelain -- ../crates/oxispec-cli/assets/web)"
+          if [ -n "$changed" ]; then
+            echo "$changed"
+            echo "Run 'npm run build' in web/ and commit crates/oxispec-cli/assets/web."
+            exit 1
+          fi
+
   # The oldest Rust we support, read from `rust-version` in Cargo.toml so there
   # is one place to change it.
   msrv:

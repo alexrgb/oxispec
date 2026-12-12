@@ -1,0 +1,114 @@
+@import "./design/tokens.css";
+@import "./themes/light/theme.css";
+@import "./themes/dark/theme.css";
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-2);
+  line-height: var(--line-height-normal);
+}
+
+a {
+  color: var(--accent);
+}
+
+code {
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-1);
+}
+
+[data-app="shell"] {
+  max-width: var(--size-page);
+  margin: 0 auto;
+  padding: var(--space-5) var(--space-4);
+}
+
+[data-app="header"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
+  padding-bottom: var(--space-3);
+  border-bottom: var(--border-width) solid var(--border);
+}
+
+[data-app="header"] h1 {
+  margin: 0;
+  font-size: var(--font-size-4);
+  line-height: var(--line-height-tight);
+}
+
+[data-app="theme-switch"] {
+  display: flex;
+  gap: var(--space-2);
+}
+
+[data-app="gallery"] section {
+  margin-bottom: var(--space-5);
+  padding: var(--space-4);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-1);
+}
+
+[data-app="gallery"] h2 {
+  margin: 0 0 var(--space-3);
+  font-size: var(--font-size-3);
+  line-height: var(--line-height-tight);
+}
+
+[data-app="gallery"] h3 {
+  margin: var(--space-4) 0 var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--font-size-1);
+  font-weight: var(--font-weight-medium);
+}
+
+[data-app="tokens"] {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-1);
+}
+
+[data-app="tokens"] th,
+[data-app="tokens"] td {
+  padding: var(--space-1) var(--space-2);
+  border-bottom: var(--border-width) solid var(--border);
+  text-align: left;
+  vertical-align: middle;
+}
+
+[data-app="swatch"] {
+  display: inline-block;
+  width: var(--space-5);
+  height: var(--space-4);
+  border: var(--border-width) solid var(--border-strong);
+  border-radius: var(--radius-1);
+  background: var(--swatch);
+}
+
+[data-story-row] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+[data-story-column] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: var(--size-column);
+}

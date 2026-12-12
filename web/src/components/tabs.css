@@ -1,0 +1,32 @@
+[data-ui="tabs"] {
+  display: flex;
+  gap: var(--space-1);
+  border-bottom: var(--border-width) solid var(--border);
+  font-family: var(--font-family-sans);
+}
+
+[data-ui="tabs"] [data-part="tab"] {
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  border-bottom: var(--focus-width) solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: var(--font-size-2);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+}
+
+[data-ui="tabs"] [data-part="tab"]:hover {
+  color: var(--text);
+}
+
+[data-ui="tabs"] [data-part="tab"]:focus-visible {
+  outline: var(--focus-width) solid var(--focus-ring);
+  outline-offset: calc(var(--focus-offset) * -1);
+}
+
+[data-ui="tabs"] [data-part="tab"][data-state="selected"] {
+  border-bottom-color: var(--accent);
+  color: var(--accent);
+}
