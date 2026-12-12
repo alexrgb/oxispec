@@ -4,7 +4,7 @@ Written by `oxispec docs reference` from the program itself. Do not edit it by h
 
 Every command also accepts `--root <ROOT>` (the project folder; default: the nearest parent with `.oxispec/config.yaml`), `--no-cache` (do not read or write the local index) and `--help`.
 
-Commands: [`init`](#oxispec-init), [`onboard`](#oxispec-onboard), [`products`](#oxispec-products), [`move-docs`](#oxispec-move-docs), [`languages`](#oxispec-languages), [`modules`](#oxispec-modules), [`new`](#oxispec-new), [`change`](#oxispec-change), [`release`](#oxispec-release), [`agents`](#oxispec-agents), [`status`](#oxispec-status), [`connect`](#oxispec-connect), [`context`](#oxispec-context), [`claims`](#oxispec-claims), [`architecture`](#oxispec-architecture), [`machine`](#oxispec-machine), [`mcp`](#oxispec-mcp), [`serve`](#oxispec-serve), [`search-words`](#oxispec-search-words), [`api`](#oxispec-api), [`test-plan`](#oxispec-test-plan), [`test-case`](#oxispec-test-case), [`test-run`](#oxispec-test-run), [`risks`](#oxispec-risks), [`entities`](#oxispec-entities), [`debt`](#oxispec-debt), [`compliance`](#oxispec-compliance), [`docs`](#oxispec-docs), [`adr`](#oxispec-adr), [`import`](#oxispec-import), [`formats`](#oxispec-formats), [`token`](#oxispec-token), [`link`](#oxispec-link), [`check`](#oxispec-check), [`ci`](#oxispec-ci), [`site`](#oxispec-site), [`trace`](#oxispec-trace), [`suspect`](#oxispec-suspect), [`confirm`](#oxispec-confirm), [`results`](#oxispec-results), [`coverage`](#oxispec-coverage), [`search`](#oxispec-search), [`history`](#oxispec-history), [`rollback`](#oxispec-rollback), [`tag`](#oxispec-tag), [`diff`](#oxispec-diff), [`index`](#oxispec-index), [`list`](#oxispec-list), [`set-status`](#oxispec-set-status), [`read`](#oxispec-read), [`show`](#oxispec-show)
+Commands: [`init`](#oxispec-init), [`onboard`](#oxispec-onboard), [`products`](#oxispec-products), [`move-docs`](#oxispec-move-docs), [`languages`](#oxispec-languages), [`modules`](#oxispec-modules), [`new`](#oxispec-new), [`change`](#oxispec-change), [`release`](#oxispec-release), [`agents`](#oxispec-agents), [`status`](#oxispec-status), [`connect`](#oxispec-connect), [`context`](#oxispec-context), [`claims`](#oxispec-claims), [`architecture`](#oxispec-architecture), [`machine`](#oxispec-machine), [`mcp`](#oxispec-mcp), [`serve`](#oxispec-serve), [`search-words`](#oxispec-search-words), [`api`](#oxispec-api), [`test-plan`](#oxispec-test-plan), [`test-case`](#oxispec-test-case), [`test-run`](#oxispec-test-run), [`risks`](#oxispec-risks), [`entities`](#oxispec-entities), [`debt`](#oxispec-debt), [`compliance`](#oxispec-compliance), [`docs`](#oxispec-docs), [`adr`](#oxispec-adr), [`import`](#oxispec-import), [`formats`](#oxispec-formats), [`token`](#oxispec-token), [`link`](#oxispec-link), [`check`](#oxispec-check), [`ci`](#oxispec-ci), [`site`](#oxispec-site), [`trace`](#oxispec-trace), [`suspect`](#oxispec-suspect), [`confirm`](#oxispec-confirm), [`results`](#oxispec-results), [`coverage`](#oxispec-coverage), [`search`](#oxispec-search), [`history`](#oxispec-history), [`rollback`](#oxispec-rollback), [`tag`](#oxispec-tag), [`diff`](#oxispec-diff), [`index`](#oxispec-index), [`list`](#oxispec-list), [`set-status`](#oxispec-set-status), [`read`](#oxispec-read), [`export`](#oxispec-export), [`show`](#oxispec-show)
 
 ## `oxispec init`
 
@@ -1306,6 +1306,22 @@ Usage: oxispec read [OPTIONS] [DOMAIN]
 - `--status <STATUS>`: Only requirements with this status.
 - `--product <PRODUCT>`: Read this product of a monorepo (a folder below this project with a project of its own).
 - `--json`
+
+## `oxispec export`
+
+Write the nodes of the project as one JSON document: type, title, status, path, links, the nodes that link to each, the text, and for requirements each requirement and scenario on its own. Without a choice, the whole project
+
+```text
+Usage: oxispec export [OPTIONS] [IDS]...
+```
+
+- `<IDS>`: The nodes to export. Default: every node.
+- `--format <FORMAT>`: The format of the document. One of `json`. Default: `json`.
+- `--type <TY>`: Only nodes of this type, such as `requirement` or `adr`.
+- `--functionality <FUNCTIONALITY>`: Only the requirements of this functionality (a folder of requirements, or the domain of their IDs).
+- `--with-trace`: Add to each node the code that implements it and the tests that verify it.
+- `--out <OUT>`: Write the document to this file (its folder is created). Default: standard output.
+- `--product <PRODUCT>`: Read this product of a monorepo (a folder below this project with a project of its own).
 
 ## `oxispec show`
 

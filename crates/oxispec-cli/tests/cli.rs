@@ -11118,3 +11118,166 @@ fn read_json_has_each_scenario_on_its_own() {
     // The fields that were there stay as they were.
     assert_eq!(v["requirements"][0]["scenarios"], serde_json::json!(["S1"]));
 }
+
+// verifies: REQ-EXPORT-0001.S1
+#[test]
+fn export_writes_every_node_with_its_links() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    project_with_two_requirements_and_an_adr(p);
+    assert_eq!(
+        run(p, &["link", "REQ-AUTH-0001", "decided-by", "ADR-0001"]).code,
+        0
+    );
+    let out = run(p, &["export", "--format", "json"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let v = json(&out);
+    assert!(v["schema_version"].is_number() || v["schema_version"].is_string());
+    let nodes = v["nodes"].as_array().unwrap();
+    let ids: Vec<&str> = nodes.iter().map(|n| n["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, ["ADR-0001", "REQ-AUTH-0001", "REQ-AUTH-0002"]);
+    let requirement = &nodes[1];
+    assert_eq!(requirement["type"], "requirement");
+    assert_eq!(requirement["title"], "Admin session timeout");
+    assert_eq!(requirement["links"]["decided-by"][0], "ADR-0001");
+    assert!(
+        requirement["path"]
+            .as_str()
+            .unwrap()
+            .ends_with("admin-session-timeout.md")
+    );
+    let decision = &nodes[0];
+    assert_eq!(decision["incoming"][0]["id"], "REQ-AUTH-0001");
+    assert_eq!(decision["incoming"][0]["kind"], "decided-by");
+    // The fields of the front matter are there, and what a node does not have is not.
+    assert!(requirement["status"].is_string());
+    assert!(requirement.get("approved_by").is_none(), "{requirement}");
+    assert!(requirement.get("body_hash").is_none());
+}
+
+// verifies: REQ-EXPORT-0001.S2
+#[test]
+fn export_has_the_text_and_each_requirement_on_its_own() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    assert_eq!(run(p, &["init", "--preset", "standard"]).code, 0);
+    let folder = p.join("oxispec/requirements/auth");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(
+        folder.join("a.md"),
+        "---\nid: REQ-AUTH-0001\ntype: requirement\nstatus: accepted\n---\n### Requirement: Sessions end\nThe system SHALL end idle sessions.\n\n#### Scenario: Idle admin {#S1}\n- **WHEN** 15 minutes pass\n- **THEN** the session ends\n",
+    )
+    .unwrap();
+    assert_eq!(run(p, &["new", "adr", "Use Postgres"]).code, 0);
+    let v = json(&run(p, &["export"]));
+    let nodes = v["nodes"].as_array().unwrap();
+    let requirement = nodes.iter().find(|n| n["id"] == "REQ-AUTH-0001").unwrap();
+    let text = requirement["text"].as_str().unwrap();
+    assert!(text.starts_with("### Requirement: Sessions end"), "{text}");
+    assert!(!text.contains("status: accepted"), "{text}");
+    let read = json(&run(p, &["read", "auth", "--json"]));
+    assert_eq!(requirement["blocks"], read["requirements"][0]["blocks"]);
+    let decision = nodes.iter().find(|n| n["id"] == "ADR-0001").unwrap();
+    assert_eq!(decision["blocks"], serde_json::json!([]));
+}
+
+// verifies: REQ-EXPORT-0002.S1
+#[test]
+fn export_takes_ids_a_type_and_a_functionality() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    project_with_two_requirements_and_an_adr(p);
+    fs::write(
+        p.join("oxispec/requirements/auth/aliased.md"),
+        "---\nid: REQ-AUTH-0003\ntype: requirement\nstatus: accepted\naliases: [CAR-1]\n---\n### Requirement: Aliased\nThe system SHALL answer.\n",
+    )
+    .unwrap();
+    let ids = |args: &[&str]| -> Vec<String> {
+        let out = run(p, args);
+        assert_eq!(out.code, 0, "{}", out.stderr);
+        json(&out)["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|n| n["id"].as_str().unwrap().to_string())
+            .collect()
+    };
+    assert_eq!(
+        ids(&["export", "REQ-AUTH-0002", "ADR-0001"]),
+        ["ADR-0001", "REQ-AUTH-0002"]
+    );
+    assert_eq!(ids(&["export", "--type", "adr"]), ["ADR-0001"]);
+    assert_eq!(
+        ids(&["export", "--functionality", "AUTH"]),
+        ["REQ-AUTH-0001", "REQ-AUTH-0002", "REQ-AUTH-0003"]
+    );
+    assert_eq!(
+        ids(&["export", "--functionality", "auth", "--type", "requirement"]),
+        ["REQ-AUTH-0001", "REQ-AUTH-0002", "REQ-AUTH-0003"]
+    );
+    // A node asked for by an alias is exported under its own ID.
+    assert_eq!(ids(&["export", "CAR-1"]), ["REQ-AUTH-0003"]);
+}
+
+// verifies: REQ-EXPORT-0002.S2
+#[test]
+fn export_refuses_a_choice_that_selects_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    project_with_two_requirements_and_an_adr(p);
+    let out = run(p, &["export", "REQ-NOPE-0001"]);
+    assert_eq!(out.code, 2);
+    assert!(out.stderr.contains("REQ-NOPE-0001"), "{}", out.stderr);
+    assert!(out.stdout.is_empty(), "{}", out.stdout);
+    let out = run(p, &["export", "--type", "risk"]);
+    assert_eq!(out.code, 2);
+    assert!(out.stderr.contains("risk"), "{}", out.stderr);
+    let out = run(p, &["export", "--functionality", "billing"]);
+    assert_eq!(out.code, 2);
+    assert!(out.stderr.contains("billing"), "{}", out.stderr);
+    assert!(out.stderr.contains("auth"), "{}", out.stderr);
+    let out = run(p, &["export", "--format", "pdf"]);
+    assert_eq!(out.code, 2);
+    assert!(out.stderr.contains("pdf"), "{}", out.stderr);
+    assert!(out.stdout.is_empty(), "{}", out.stdout);
+}
+
+// verifies: REQ-EXPORT-0003.S1
+#[test]
+fn export_with_the_trace_has_the_code_and_the_tests() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    trace_project(p);
+    let find = |v: &serde_json::Value| {
+        v["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|n| n["id"] == "REQ-AUTH-0001")
+            .unwrap()
+            .clone()
+    };
+    let with = find(&json(&run(p, &["export", "--with-trace"])));
+    assert_eq!(with["code"][0]["path"], "src/auth.rs");
+    assert_eq!(with["code"][0]["line"], 3);
+    assert_eq!(with["tests"][0]["path"], "tests/auth.rs");
+    assert_eq!(with["tests"][0]["target"], "REQ-AUTH-0001.S1");
+    let without = find(&json(&run(p, &["export"])));
+    assert!(without.get("code").is_none(), "{without}");
+    assert!(without.get("tests").is_none(), "{without}");
+}
+
+// verifies: REQ-EXPORT-0003.S2
+#[test]
+fn export_goes_to_a_file_or_to_standard_output() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    project_with_two_requirements_and_an_adr(p);
+    let out = run(p, &["export", "--out", "out/docs/project.json"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert_eq!(out.stdout.trim(), "out/docs/project.json");
+    let written: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(p.join("out/docs/project.json")).unwrap())
+            .unwrap();
+    assert_eq!(written, json(&run(p, &["export"])));
+}
