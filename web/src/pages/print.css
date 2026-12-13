@@ -1,0 +1,118 @@
+[data-app="print"] [data-part="controls"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
+}
+
+[data-app="print"] [data-part="message"] {
+  color: var(--text-muted);
+}
+
+[data-app="print"] [data-part="cover"] {
+  padding: var(--space-6) 0;
+  border-bottom: var(--border-width) solid var(--border);
+}
+
+[data-app="print"] [data-part="cover"] h1 {
+  margin: 0 0 var(--space-4);
+  font-size: var(--font-size-5);
+  line-height: var(--line-height-tight);
+}
+
+[data-app="print"] [data-part="cover"] p {
+  margin: var(--space-1) 0;
+  color: var(--text-muted);
+}
+
+[data-app="print"] [data-part="toc"] {
+  padding: var(--space-5) 0;
+}
+
+[data-app="print"] [data-part="toc"] ol {
+  margin: 0;
+  padding-left: var(--space-5);
+  line-height: var(--line-height-normal);
+}
+
+[data-app="print"] [data-part="document"] {
+  padding: var(--space-5) 0;
+  border-top: var(--border-width) solid var(--border);
+}
+
+[data-app="print"] [data-part="document"] h2 {
+  margin: 0 0 var(--space-3);
+  font-size: var(--font-size-4);
+  line-height: var(--line-height-tight);
+}
+
+[data-app="print"] [data-part="facts"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+[data-app="print"] [data-part="links"] h3 {
+  margin: var(--space-3) 0 var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--font-size-1);
+}
+
+[data-app="print"] [data-state="restricted"] {
+  color: var(--text-muted);
+}
+
+/* The page that is printed: the margin comes from a token a theme can set. */
+@page {
+  margin: var(--print-margin);
+}
+
+@media print {
+  /* `:root` makes these win over the styles of the screen, whichever file comes first. */
+  :root [data-app="header"],
+  :root [data-app="menu"],
+  :root [data-app="search"],
+  :root [data-app="print"] [data-part="controls"],
+  :root [data-app="print"] [data-part="heading"] {
+    display: none;
+  }
+
+  :root [data-app="shell"] {
+    max-width: none;
+    padding: 0;
+  }
+
+  :root [data-app="layout"] {
+    display: block;
+  }
+
+  [data-app="print"] {
+    font-size: var(--print-font-size);
+  }
+
+  [data-app="print"] [data-part="cover"] {
+    break-after: page;
+  }
+
+  [data-app="print"] [data-part="toc"] {
+    break-after: page;
+  }
+
+  [data-app="print"] [data-part="document"] {
+    break-before: page;
+    border-top: 0;
+  }
+
+  [data-app="print"] [data-part="document"] h2,
+  [data-app="print"] h3 {
+    break-after: avoid;
+  }
+
+  [data-app="print"] pre,
+  [data-app="print"] table {
+    break-inside: avoid;
+  }
+}

@@ -53,5 +53,18 @@
   "structure.areas": "Areas ({count})",
   "structure.code": "Code ({count})",
   "structure.tests": "Tests ({count})",
-  "structure.no_code": "Nothing is known about the code of this project: it has no tests module, so there is no coverage."
+  "structure.no_code": "Nothing is known about the code of this project: it has no tests module, so there is no coverage.",
+  "print.title": "Print view",
+  "print.scope": "What to print",
+  "print.scope.all": "The whole project",
+  "print.scope.node": "This document: {id}",
+  "print.scope.type": "All documents of type {type}",
+  "print.scope.area": "Functionality: {area}",
+  "print.save": "Save as PDF",
+  "print.loading": "Reading the documents: {done} of {total}...",
+  "print.empty": "Nothing matches what was chosen.",
+  "print.date": "Date: {date}",
+  "print.revision": "Revision: {revision}",
+  "print.documents": "Documents: {count}",
+  "print.contents": "Contents"
 }

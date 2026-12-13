@@ -53,5 +53,18 @@
   "structure.areas": "区域（{count}）",
   "structure.code": "代码（{count}）",
   "structure.tests": "测试（{count}）",
-  "structure.no_code": "无法得知这个项目的代码情况：它没有 tests 模块，因此没有覆盖率。"
+  "structure.no_code": "无法得知这个项目的代码情况：它没有 tests 模块，因此没有覆盖率。",
+  "print.title": "打印视图",
+  "print.scope": "要打印的内容",
+  "print.scope.all": "整个项目",
+  "print.scope.node": "本文档：{id}",
+  "print.scope.type": "类型为 {type} 的所有文档",
+  "print.scope.area": "功能：{area}",
+  "print.save": "另存为 PDF",
+  "print.loading": "正在读取文档：{done} / {total}……",
+  "print.empty": "没有符合所选内容的文档。",
+  "print.date": "日期：{date}",
+  "print.revision": "修订：{revision}",
+  "print.documents": "文档数：{count}",
+  "print.contents": "目录"
 }

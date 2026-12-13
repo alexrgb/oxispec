@@ -53,5 +53,18 @@
   "structure.areas": "Bereiche ({count})",
   "structure.code": "Code ({count})",
   "structure.tests": "Tests ({count})",
-  "structure.no_code": "Über den Code dieses Projekts ist nichts bekannt: Es hat kein Modul tests, daher gibt es keine Abdeckung."
+  "structure.no_code": "Über den Code dieses Projekts ist nichts bekannt: Es hat kein Modul tests, daher gibt es keine Abdeckung.",
+  "print.title": "Druckansicht",
+  "print.scope": "Was gedruckt wird",
+  "print.scope.all": "Das ganze Projekt",
+  "print.scope.node": "Dieses Dokument: {id}",
+  "print.scope.type": "Alle Dokumente vom Typ {type}",
+  "print.scope.area": "Funktionalität: {area}",
+  "print.save": "Als PDF speichern",
+  "print.loading": "Die Dokumente werden gelesen: {done} von {total} ...",
+  "print.empty": "Nichts entspricht der Auswahl.",
+  "print.date": "Datum: {date}",
+  "print.revision": "Revision: {revision}",
+  "print.documents": "Dokumente: {count}",
+  "print.contents": "Inhalt"
 }

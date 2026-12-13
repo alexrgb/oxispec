@@ -53,5 +53,18 @@
   "structure.areas": "Domaines ({count})",
   "structure.code": "Code ({count})",
   "structure.tests": "Tests ({count})",
-  "structure.no_code": "On ne sait rien du code de ce projet : il n'a pas de module tests, donc pas de couverture."
+  "structure.no_code": "On ne sait rien du code de ce projet : il n'a pas de module tests, donc pas de couverture.",
+  "print.title": "Vue d'impression",
+  "print.scope": "Ce qu'il faut imprimer",
+  "print.scope.all": "Tout le projet",
+  "print.scope.node": "Ce document : {id}",
+  "print.scope.type": "Tous les documents de type {type}",
+  "print.scope.area": "Fonctionnalité : {area}",
+  "print.save": "Enregistrer en PDF",
+  "print.loading": "Lecture des documents : {done} sur {total}...",
+  "print.empty": "Rien ne correspond au choix.",
+  "print.date": "Date : {date}",
+  "print.revision": "Révision : {revision}",
+  "print.documents": "Documents : {count}",
+  "print.contents": "Table des matières"
 }

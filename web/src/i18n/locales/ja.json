@@ -53,5 +53,18 @@
   "structure.areas": "領域 ({count})",
   "structure.code": "コード ({count})",
   "structure.tests": "テスト ({count})",
-  "structure.no_code": "このプロジェクトのコードについては何も分かりません。tests モジュールがないため、カバレッジもありません。"
+  "structure.no_code": "このプロジェクトのコードについては何も分かりません。tests モジュールがないため、カバレッジもありません。",
+  "print.title": "印刷用の表示",
+  "print.scope": "印刷する範囲",
+  "print.scope.all": "プロジェクト全体",
+  "print.scope.node": "このドキュメント: {id}",
+  "print.scope.type": "種類 {type} のすべてのドキュメント",
+  "print.scope.area": "機能: {area}",
+  "print.save": "PDF として保存",
+  "print.loading": "ドキュメントを読み込み中: {done} / {total}...",
+  "print.empty": "選択に一致するものがありません。",
+  "print.date": "日付: {date}",
+  "print.revision": "リビジョン: {revision}",
+  "print.documents": "ドキュメント数: {count}",
+  "print.contents": "目次"
 }

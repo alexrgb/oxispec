@@ -78,7 +78,7 @@ The text of an allowed node is shown as written, so a hidden ID quoted in its pr
 
 | Route | Answer |
 |---|---|
-| `/api/v1/tree` | every node the token may read, sorted by ID: `id`, `type`, `title`, `status`, `path`; and `languages`, the codes the project lists for its documents and its queries (`search.document_languages`, `search.query_languages`) |
+| `/api/v1/tree` | every node the token may read, sorted by ID: `id`, `type`, `title`, `status`, `path`; `project`, its `name` (the name of its folder) and its `revision` (the short ID of the commit it is at, or `null` when it is no repository); and `languages`, the codes the project lists for its documents and its queries (`search.document_languages`, `search.query_languages`) |
 | `/api/v1/nodes/ID` | what `spec_get` returns (`node`, `incoming`, `text`), and for a token that is not limited, `trace`: the code that implements the node and the tests that verify it |
 | `/api/v1/search?q=WORDS` | what `spec_search` returns; `type`, `status` and `limit` narrow it, and `+` or `%20` is a space |
 | `/api/v1/structure` | what `spec_status` returns, and `areas`: each folder that holds requirements, with `requirements`, `implemented`, `scenarios`, `verified`, and the paths of its `code` and `tests` (left out when the project has no `tests` module) |

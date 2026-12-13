@@ -15,6 +15,12 @@ import { filtersOf, highlight, scrollFor } from "./searchData";
 import { Home } from "./pages/Home";
 import { StructurePage, type StructureState } from "./pages/StructurePage";
 import { Meter } from "./components/Meter";
+import { PrintView, type PrintState } from "./pages/PrintView";
+import { areaOf, fromChoice, selectDocs, toChoice } from "./printData";
+import { printHref } from "./route";
+import { printTheme, type Theme } from "./design/themes";
+import { tokens } from "./design/tokens";
+import printCss from "./pages/print.css?raw";
 import { gapsFirst, percent, statusCounts, totals, typeCounts } from "./structureData";
 
 const doc = (id: string, type: string, title: string): Doc => ({ id, type, title, status: "accepted", path: `x/${id}.md` });
@@ -426,5 +432,166 @@ describe("the home page", () => {
     expect(menu).toContain('<a data-part="structure" href="#/structure">Structure of the project</a>');
     const open = renderToStaticMarkup(<Menu state={{ kind: "ready", docs }} open={null} page="structure" />);
     expect(open).toContain('href="#/structure" aria-current="page"');
+  });
+});
+
+const here = (id: string, type: string, folder: string, title: string): Doc => ({
+  id,
+  type,
+  title,
+  status: "accepted",
+  path: `specs/${folder}/${id}.md`,
+});
+const project: Doc[] = [
+  here("REQ-AUTH-0002", "requirement", "auth", "Password length"),
+  here("ADR-0001", "adr", "adr", "Use Postgres"),
+  here("REQ-BILL-0001", "requirement", "billing", "Invoice"),
+  here("REQ-AUTH-0001", "requirement", "auth", "Admin session timeout"),
+];
+
+const detailOf = (id: string, links: Record<string, string[]>, incoming: Detail["incoming"] = []): Detail => ({
+  node: { id, type: "requirement", title: `Title of ${id}`, status: "accepted", path: `specs/auth/${id}.md`, links },
+  incoming,
+  text: `---\nid: ${id}\n---\nText of ${id}.\n`,
+});
+
+describe("the print view", () => {
+  // verifies: REQ-WEB-0018.S1
+  it("has the documents chosen, in the order of the menu", () => {
+    const ids = (what: Parameters<typeof selectDocs>[1]) => selectDocs(project, what).map((d) => d.id);
+    expect(ids({})).toEqual(["REQ-AUTH-0001", "REQ-AUTH-0002", "REQ-BILL-0001", "ADR-0001"]);
+    expect(ids({ type: "adr" })).toEqual(["ADR-0001"]);
+    expect(ids({ area: "auth" })).toEqual(["REQ-AUTH-0001", "REQ-AUTH-0002"]);
+    expect(ids({ node: "REQ-BILL-0001" })).toEqual(["REQ-BILL-0001"]);
+    expect(ids({ node: "REQ-GONE-0001" })).toEqual([]);
+    // A functionality is a folder of requirements, so a folder of other documents is none.
+    expect(ids({ area: "adr" })).toEqual([]);
+    expect(areaOf(project[0] as Doc)).toBe("auth");
+
+    expect(parseRoute("#/print")).toEqual({ page: "print" });
+    expect(parseRoute("#/print?area=auth")).toEqual({ page: "print", area: "auth" });
+    expect(parseRoute("#/print?type=adr")).toEqual({ page: "print", type: "adr" });
+    expect(parseRoute("#/print?node=REQ-A-1&auto=1")).toEqual({ page: "print", node: "REQ-A-1", auto: true });
+    expect(printHref({})).toBe("#/print");
+    expect(printHref({ node: "REQ-A-1", auto: true })).toBe("#/print?node=REQ-A-1&auto=1");
+
+    const none = renderToStaticMarkup(
+      <PrintView what={{ node: "REQ-GONE-0001" }} docs={project} project={{ name: "p", revision: null }} date="d" state={{ kind: "ready", details: [] }} />,
+    );
+    expect(none).toContain("Nothing matches what was chosen.");
+    expect(none).toContain('data-state="empty"');
+    expect(none).not.toContain('data-part="cover"');
+  });
+
+  // verifies: REQ-WEB-0018.S2
+  it("has a cover, contents and each document, with links inside the print and no front matter", () => {
+    const details = [
+      detailOf("REQ-AUTH-0001", { refines: ["REQ-AUTH-0002.S1", "REQ-OTHER-0001"] }),
+      detailOf("REQ-AUTH-0002", {}, [{ id: "REQ-AUTH-0001", kind: "refines", type: "requirement", title: "Admin session timeout" }]),
+    ];
+    const html = renderToStaticMarkup(
+      <PrintView
+        what={{ area: "auth" }}
+        docs={project}
+        project={{ name: "billing-docs", revision: "a1b2c3d" }}
+        date="13 December 2026"
+        state={{ kind: "ready", details }}
+      />,
+    );
+    expect(html).toContain('data-app="print" data-state="ready"');
+    expect(html).toContain("<h1>billing-docs</h1>");
+    expect(html).toContain("Date: 13 December 2026");
+    expect(html).toContain("Revision: a1b2c3d");
+    expect(html).toContain("Documents: 2");
+    expect(html).toContain('<a href="#doc-REQ-AUTH-0001">REQ-AUTH-0001 Title of REQ-AUTH-0001</a>');
+    expect(html).toContain('<article id="doc-REQ-AUTH-0002" data-part="document">');
+    expect(html).toContain("Text of REQ-AUTH-0001.");
+    expect(html).not.toContain("id: REQ-AUTH-0001");
+    // A link to a document that is in the print is a link inside it; any other is text.
+    expect(html).toContain('<a href="#doc-REQ-AUTH-0002" data-part="internal">REQ-AUTH-0002.S1</a>');
+    expect(html).toContain('<a href="#doc-REQ-AUTH-0001" data-part="internal">REQ-AUTH-0001</a>');
+    expect(html).toContain('<span data-state="restricted">REQ-OTHER-0001</span>');
+    expect(html).not.toContain('href="#doc-REQ-OTHER-0001"');
+    // Without a revision the cover has no line for it.
+    const bare = renderToStaticMarkup(
+      <PrintView what={{}} docs={project} project={{ name: "p", revision: null }} date="d" state={{ kind: "ready", details }} />,
+    );
+    expect(bare).not.toContain("Revision:");
+  });
+
+  // verifies: REQ-WEB-0018.S3
+  it("says in words that it is reading, was refused or failed, and is not ready", () => {
+    const cases: [PrintState, string][] = [
+      [{ kind: "loading", done: 3, total: 9 }, "Reading the documents: 3 of 9..."],
+      [{ kind: "refused" }, "did not accept this token"],
+      [{ kind: "failed" }, "could not be reached"],
+    ];
+    for (const [state, words] of cases) {
+      const html = renderToStaticMarkup(
+        <PrintView what={{}} docs={project} project={{ name: "p", revision: null }} date="d" state={state} />,
+      );
+      expect(html, state.kind).toContain(words);
+      expect(html).not.toContain('data-state="ready"');
+      expect(html).not.toContain('data-part="cover"');
+    }
+  });
+});
+
+describe("printing a page", () => {
+  // verifies: REQ-WEB-0019.S1
+  it("has a button on the page of a document, and a list and a button in the print view", () => {
+    const page = renderToStaticMarkup(<NodePage id="REQ-AUTH-0001" docs={docs} state={{ kind: "ready", detail }} />);
+    expect(page).toContain(">Save as PDF</button>");
+
+    const view = renderToStaticMarkup(
+      <PrintView
+        what={{ node: "REQ-AUTH-0001" }}
+        docs={project}
+        project={{ name: "p", revision: null }}
+        date="d"
+        state={{ kind: "ready", details: [detailOf("REQ-AUTH-0001", {})] }}
+      />,
+    );
+    expect(view).toContain("What to print");
+    expect(view).toContain('<option value="all">The whole project</option>');
+    expect(view).toContain('<option value="node:REQ-AUTH-0001" selected="">This document: REQ-AUTH-0001</option>');
+    expect(view).toContain('<option value="type:adr">All documents of type adr</option>');
+    expect(view).toContain('<option value="area:billing">Functionality: billing</option>');
+    expect(view).toContain(">Save as PDF</button>");
+    for (const what of [{}, { node: "A" }, { type: "adr" }, { area: "auth" }]) {
+      expect(fromChoice(toChoice(what))).toEqual(what);
+    }
+  });
+
+  // verifies: REQ-WEB-0019.S2
+  it("hides the chrome, breaks pages, and takes its page from tokens a theme can change", () => {
+    const hidden = /@media print \{\s*([^{]*?)\{\s*display: none;/.exec(printCss)?.[1] ?? "";
+    for (const part of [':root [data-app="header"]', ':root [data-app="menu"]', ':root [data-app="search"]', '[data-part="controls"]']) {
+      expect(hidden, part).toContain(part);
+    }
+    expect(printCss).toMatch(/break-before: page/);
+    expect(printCss).toMatch(/break-after: page/);
+    expect(printCss).toContain("@page");
+    expect(printCss).toContain("margin: var(--print-margin)");
+    expect(printCss).toContain("font-size: var(--print-font-size)");
+    for (const name of ["--print-margin", "--print-font-size"]) {
+      const token = tokens.find((t) => t.name === name);
+      expect(token?.layer, name).toBe("basic");
+      expect(token?.purpose, name).not.toBe("");
+    }
+  });
+
+  // verifies: REQ-WEB-0019.S3
+  it("is drawn in a light theme, and a light theme that is chosen stays", () => {
+    expect(printTheme("dark")).toBe("light");
+    expect(printTheme("light")).toBe("light");
+    const themes: Theme[] = [
+      { name: "dark", mode: "dark", css: "" },
+      { name: "paper", mode: "light", css: "" },
+      { name: "night", mode: "dark", css: "" },
+    ];
+    expect(printTheme("night", themes)).toBe("paper");
+    expect(printTheme("paper", themes)).toBe("paper");
+    expect(printTheme("night", [{ name: "night", mode: "dark", css: "" }])).toBe("night");
   });
 });

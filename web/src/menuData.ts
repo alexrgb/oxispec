@@ -2,6 +2,11 @@ import type { Doc } from "./api";
 import { nodeHref } from "./route";
 import type { TreeNode } from "./components/Tree";
 
+/** The ID of a document from a reference to it, which may name a scenario: `REQ-A-1.S1`. */
+export function baseId(reference: string): string {
+  return reference.replace(/\.[A-Za-z][\w-]*$/, "");
+}
+
 /** The types in the order a reader looks for them; any other follows, by name. */
 const TYPE_ORDER = ["requirement", "adr", "change", "test-case", "test-plan", "risk", "debt"];
 

@@ -5247,6 +5247,50 @@ fn the_tree_names_the_languages_of_the_project() {
     }
 }
 
+// verifies: REQ-SERVE-0009.S1
+#[test]
+fn the_tree_names_the_project_and_its_revision() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path().join("billing-docs");
+    std::fs::create_dir(&p).unwrap();
+    let p = p.as_path();
+    project_with_two_requirements_and_an_adr(p);
+    let token = make_token(p, "web", None);
+    let server = start_server(p, &[]);
+    let (status, tree) = api_get(&server, &token, "/api/v1/tree");
+    assert_eq!(status, 200, "{tree}");
+    assert_eq!(tree["project"]["name"], "billing-docs", "{tree}");
+    assert!(tree["project"]["revision"].is_null(), "{tree}");
+    drop(server);
+
+    let git = |args: &[&str]| {
+        let out = Command::new("git")
+            .args(args)
+            .current_dir(p)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{args:?}: {out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    git(&["init", "-q"]);
+    git(&["add", "-A"]);
+    git(&[
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@example.com",
+        "commit",
+        "-q",
+        "-m",
+        "first",
+    ]);
+    let short = git(&["rev-parse", "--short", "HEAD"]);
+    let server = start_server(p, &[]);
+    let (_, tree) = api_get(&server, &token, "/api/v1/tree");
+    assert_eq!(tree["project"]["name"], "billing-docs", "{tree}");
+    assert_eq!(tree["project"]["revision"], short.trim(), "{tree}");
+}
+
 // verifies: REQ-SERVE-0005.S2
 #[test]
 fn the_json_api_answers_bad_requests_and_accepts_only_get() {
