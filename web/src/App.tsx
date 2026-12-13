@@ -7,7 +7,9 @@ import { Menu, type MenuState } from "./Menu";
 import { NodePage, type NodeState } from "./pages/NodePage";
 import { chooseTheme, chosenTheme, currentTheme, shippedThemes, type Theme } from "./design/themes";
 import { linkThemes, loadProjectThemes, mergeThemes } from "./design/projectThemes";
-import { ApiError, fetchNode, fetchSearch, fetchTree } from "./api";
+import { ApiError, fetchNode, fetchSearch, fetchStructure, fetchTree } from "./api";
+import { Home } from "./pages/Home";
+import { StructurePage, type StructureState } from "./pages/StructurePage";
 import { SearchBox } from "./SearchBox";
 import { SearchPage, type SearchState } from "./pages/SearchPage";
 import { parseRoute } from "./route";
@@ -103,6 +105,18 @@ export function App() {
     };
   }, [q, type, status, token]);
 
+  // The structure is for the home page and its own page; a token that may not see it gets a 404.
+  const [structure, setStructure] = useState<StructureState>(token ? { kind: "loading" } : { kind: "failed" });
+  useEffect(() => {
+    if (!token) return;
+    fetchStructure(token)
+      .then((found) => setStructure({ kind: "ready", structure: found }))
+      .catch((error: unknown) => {
+        const why = failure(error);
+        setStructure({ kind: why === "missing" ? "hidden" : why });
+      });
+  }, [token]);
+
   const docs = menu.kind === "ready" ? menu.docs : [];
   return (
     <div data-app="shell">
@@ -129,7 +143,7 @@ export function App() {
           ))}
         </div>
       </header>
-      <Layout menu={<Menu state={menu} open={openId} />}>
+      <Layout menu={<Menu state={menu} open={openId} page={route.page === "structure" ? "structure" : undefined} />}>
         {route.page === "gallery" ? (
           <Gallery />
         ) : route.page === "node" ? (
@@ -140,13 +154,10 @@ export function App() {
             docs={docs}
             state={token ? found : { kind: "failed" }}
           />
+        ) : route.page === "structure" ? (
+          <StructurePage state={structure} />
         ) : (
-          <p>
-            {menu.kind === "ready"
-              ? `${menu.docs.length} document${menu.docs.length === 1 ? "" : "s"} in this project. Choose one in the menu.`
-              : "Choose a document in the menu when it is there."}{" "}
-            The <a href="#/gallery">gallery</a> shows what the app is built from.
-          </p>
+          <Home docs={docs} structure={structure} />
         )}
       </Layout>
     </div>

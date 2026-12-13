@@ -703,6 +703,11 @@ impl Server<'_> {
         }
     }
 
+    /// The project folder this server reads.
+    pub(crate) fn root(&self) -> &Path {
+        self.root
+    }
+
     pub(crate) fn graph(&self, at: Option<&str>) -> Result<Graph> {
         match at {
             Some(spec) => {
