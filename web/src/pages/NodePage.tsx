@@ -6,6 +6,7 @@ import { Pager } from "../components/Pager";
 import { Tabs } from "../components/Tabs";
 import { Tag } from "../components/Tag";
 import { forReading, neighbours } from "../menuData";
+import { useT } from "../i18n/context";
 import { nodeHref } from "../route";
 
 export type NodeState =
@@ -42,11 +43,12 @@ function Places({ places }: { places: Place[] }) {
 }
 
 function Links({ detail, docs }: { detail: Detail; docs: Doc[] }) {
+  const t = useT();
   const outgoing = Object.entries(detail.node.links);
   return (
     <div data-part="links">
-      <h3>Links from this document</h3>
-      {outgoing.length === 0 ? <p>None.</p> : null}
+      <h3>{t("node.links_from")}</h3>
+      {outgoing.length === 0 ? <p>{t("common.none")}</p> : null}
       <ul>
         {outgoing.map(([kind, ids]) => (
           <li key={kind}>
@@ -60,8 +62,8 @@ function Links({ detail, docs }: { detail: Detail; docs: Doc[] }) {
           </li>
         ))}
       </ul>
-      <h3>Links to this document</h3>
-      {detail.incoming.length === 0 ? <p>None.</p> : null}
+      <h3>{t("node.links_to")}</h3>
+      {detail.incoming.length === 0 ? <p>{t("common.none")}</p> : null}
       <ul>
         {detail.incoming.map((link) => (
           <li key={`${link.kind}:${link.id}`}>
@@ -75,24 +77,25 @@ function Links({ detail, docs }: { detail: Detail; docs: Doc[] }) {
 }
 
 function Trace({ detail }: { detail: Detail }) {
+  const t = useT();
   const trace = detail.trace;
   const implemented = trace?.implemented_by ?? [];
   const verified = trace?.verified_by ?? [];
   const scenarios = trace?.scenarios ?? [];
   return (
     <div data-part="trace">
-      <h3>Code that implements it</h3>
-      {implemented.length === 0 ? <p>None found.</p> : <Places places={implemented} />}
-      <h3>Tests that verify it</h3>
-      {verified.length === 0 && scenarios.length === 0 ? <p>None found.</p> : null}
+      <h3>{t("node.code")}</h3>
+      {implemented.length === 0 ? <p>{t("common.none_found")}</p> : <Places places={implemented} />}
+      <h3>{t("node.tests")}</h3>
+      {verified.length === 0 && scenarios.length === 0 ? <p>{t("common.none_found")}</p> : null}
       {verified.length > 0 ? <Places places={verified} /> : null}
       {scenarios.map((s) => (
         <div key={s.anchor ?? s.name}>
           <h3>
-            Scenario: {s.name}
+            {t("node.scenario", { name: s.name })}
             {s.anchor ? ` (${s.anchor})` : ""}
           </h3>
-          {s.verified_by.length === 0 ? <p>No test.</p> : <Places places={s.verified_by} />}
+          {s.verified_by.length === 0 ? <p>{t("node.no_test")}</p> : <Places places={s.verified_by} />}
         </div>
       ))}
     </div>
@@ -100,6 +103,7 @@ function Trace({ detail }: { detail: Detail }) {
 }
 
 function Ready({ id, detail, docs, section: first }: { id: string; detail: Detail; docs: Doc[]; section: string }) {
+  const t = useT();
   const [section, setSection] = useState(first);
   const { node } = detail;
   const { previous, next } = neighbours(docs, id);
@@ -107,14 +111,15 @@ function Ready({ id, detail, docs, section: first }: { id: string; detail: Detai
   const title = node.title ?? docs.find((d) => d.id === id)?.title ?? node.id;
   const label = (d: Doc) => (d.title ? `${d.id} ${d.title}` : d.id);
   const items = [
-    { id: "text", label: "Text" },
-    { id: "links", label: "Links" },
-    ...(detail.trace ? [{ id: "trace", label: "Code and tests" }] : []),
+    { id: "text", label: t("node.tab.text") },
+    { id: "links", label: t("node.tab.links") },
+    ...(detail.trace ? [{ id: "trace", label: t("node.tab.trace") }] : []),
   ];
   return (
     <article data-app="node" data-node={id}>
       <Breadcrumb
-        items={[{ label: "Home", href: "#/" }, { label: node.type }, { label: node.id }]}
+        label={t("nav.path")}
+        items={[{ label: t("nav.home"), href: "#/" }, { label: node.type }, { label: node.id }]}
       />
       <h2>{title}</h2>
       <div data-part="facts">
@@ -122,13 +127,14 @@ function Ready({ id, detail, docs, section: first }: { id: string; detail: Detai
         {node.status ? <Tag kind="status" value={node.status} /> : null}
         <code>{node.path}</code>
       </div>
-      <Tabs label="Parts of the document" items={items} selected={section} onSelect={setSection} />
+      <Tabs label={t("node.tabs")} items={items} selected={section} onSelect={setSection} />
       <div data-part="section">
         {section === "text" ? <Markdown text={forReading(detail.text ?? "")} /> : null}
         {section === "links" ? <Links detail={detail} docs={docs} /> : null}
         {section === "trace" ? <Trace detail={detail} /> : null}
       </div>
       <Pager
+        labels={{ nav: t("pager.label"), previous: t("pager.previous"), next: t("pager.next") }}
         previous={previous ? { label: label(previous), href: nodeHref(previous.id) } : null}
         next={next ? { label: label(next), href: nodeHref(next.id) } : null}
       />
@@ -151,15 +157,14 @@ export function NodePage({
   /** The part of the document that is open first. */
   section?: string;
 }) {
-  if (state.kind === "loading") return <p data-app="node-message">Loading...</p>;
-  if (state.kind === "failed") return <p data-app="node-message">The server could not be reached.</p>;
+  const t = useT();
+  if (state.kind === "loading") return <p data-app="node-message">{t("common.loading")}</p>;
+  if (state.kind === "failed") return <p data-app="node-message">{t("error.unreachable")}</p>;
   if (state.kind === "missing") {
     return (
       <div data-app="node-message">
-        <Breadcrumb items={[{ label: "Home", href: "#/" }, { label: id }]} />
-        <p>
-          <code>{id}</code> is not here, or this token may not read it.
-        </p>
+        <Breadcrumb label={t("nav.path")} items={[{ label: t("nav.home"), href: "#/" }, { label: id }]} />
+        <p>{t("node.missing", { id })}</p>
       </div>
     );
   }

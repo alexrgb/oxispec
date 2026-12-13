@@ -1,6 +1,6 @@
 # The web app
 
-The web app is the front of oxispec in a browser. It is React and TypeScript, built with Vite, and made of a design system of tokens ([ADR-0009](../specs/adr/0009-a-web-app-served-by-oxispec.md), [ADR-0010](../specs/adr/0010-the-web-app-has-a-design-system-and-themes.md)). Today it has the design system, the components, the gallery, the server that hosts them, a menu of the documents, the page of a document, search and the structure of the project. Translations come in the next step of those decisions.
+The web app is the front of oxispec in a browser. It is React and TypeScript, built with Vite, and made of a design system of tokens ([ADR-0009](../specs/adr/0009-a-web-app-served-by-oxispec.md), [ADR-0010](../specs/adr/0010-the-web-app-has-a-design-system-and-themes.md)). Today it has the design system, the components, the gallery, the server that hosts them, a menu of the documents, the page of a document, search, the structure of the project and translations of its texts.
 
 Using oxispec does not need Node. Node is only the tool that builds the app: the built files are committed in `crates/oxispec-cli/assets/web`, and the binary will carry them.
 
@@ -14,6 +14,15 @@ starts a server for you, on this machine only, and prints an address such as `ht
 
 - `--listen ADDRESS` chooses the address. Only a loopback one is accepted; the default, `127.0.0.1:0`, lets the system pick a port. To share the documentation with a team, use [`oxispec serve`](mcp.md#serving-many-clients-over-http), which hosts the same app and API and asks for the tokens of `oxispec token add`.
 - It needs the module `mcp`, as the API is answered by the same tools. The requests are written to the audit log (`.oxispec/server/audit.jsonl`) as they are for `serve`.
+
+## Languages
+
+- **The interface is translated**, one file of texts for each language in `web/src/i18n/locales/`. English (`en.json`) is complete; the others are `de`, `es`, `fr`, `ja`, `pl`, `ru` and `zh`, the languages the search stress test writes in. A text a language lacks is shown in English, so a translation can be added a few texts at a time.
+- **The language that opens** is the first language of the browser that has a translation and that the project lists for its documents or its queries (`search.document_languages` and `search.query_languages` in `.oxispec/config.yaml`; the API gives them as `languages` in the tree). With none, English. A French reader of a project that lists only `en` and `de` sees English, and can still pick French from the list in the header.
+- **The reader can change it** with the list of languages in the header. The choice is kept in the browser (`localStorage`, key `oxispec.language`) and the language of the page (`<html lang>`) follows it.
+- **The documents are shown as written.** Nothing translates them, nor the names of types and statuses, the titles, the paths or the names of themes.
+- **The gallery** (`#/gallery`) is a page for those who build the app and stays in English.
+- **To add a language:** copy `en.json` to `web/src/i18n/locales/<code>.json`, translate the texts (keep the `{name}` places), add the language to `locales` and `languageNames` in `web/src/i18n/index.ts`. A test fails when a file has a text English has not, or changes the places for values, and when a text in English is not asked for by any code.
 
 ## The structure of the project
 
@@ -85,12 +94,13 @@ web/
     design/tokens.ts        reads tokens.css for the gallery and the tests
     design/themes.ts        the shipped themes, and which one to show
     themes/light|dark/      theme.css (sets the tokens) and theme.json (name, mode)
-    components/             Button, Tag, TextField, Tabs, Breadcrumb, Tree, Markdown, Pager, Hit, Meter:
+    components/             Button, Tag, TextField, Tabs, Breadcrumb, Tree, Markdown, Pager, Hit, Meter, Select:
                             a .tsx, a .css and a .stories.tsx each
     Gallery.tsx             every story and every token, at #/gallery
     App.tsx                 the shell: the theme switch and the pages there are
     session.ts              takes the token from the address
     api.ts                  a GET to the API, with the token, and the shapes of its answers
+    i18n/                   the texts of each language (locales/), the choice of language, useT()
     route.ts                the address of a page: #/node/ID, #/search?q=..., #/gallery
     searchData.ts           the marked words of a snippet, the filters, where to scroll the menu
     SearchBox.tsx           the box of the search on every page

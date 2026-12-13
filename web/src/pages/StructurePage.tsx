@@ -2,6 +2,7 @@ import type { Structure } from "../api";
 import { Breadcrumb } from "../components/Breadcrumb";
 import { Meter } from "../components/Meter";
 import { Tag } from "../components/Tag";
+import { useT } from "../i18n/context";
 import { gapsFirst, statusCounts, totals, typeCounts } from "../structureData";
 
 export type StructureState =
@@ -12,20 +13,19 @@ export type StructureState =
   | { kind: "ready"; structure: Structure };
 
 const MESSAGES: Record<Exclude<StructureState["kind"], "ready">, string> = {
-  loading: "Loading the structure...",
-  hidden: "This token may not see the structure of the project.",
-  refused: "The server did not accept this token. Open the address that oxispec web printed.",
-  failed: "The server could not be reached.",
+  loading: "structure.loading",
+  hidden: "structure.hidden",
+  refused: "error.refused",
+  failed: "error.unreachable",
 };
 
 function Files({ label, paths }: { label: string; paths: string[] }) {
+  const t = useT();
   return (
     <div data-part="files">
-      <h4>
-        {label} ({paths.length})
-      </h4>
+      <h4>{label}</h4>
       {paths.length === 0 ? (
-        <p>None.</p>
+        <p>{t("common.none")}</p>
       ) : (
         <ul>
           {paths.map((p) => (
@@ -42,17 +42,18 @@ function Files({ label, paths }: { label: string; paths: string[] }) {
 // spec: REQ-WEB-0015
 /** The structure of the project: its counts, how much is built and tested, and each area. */
 export function StructurePage({ state }: { state: StructureState }) {
+  const t = useT();
   const heading = (
     <>
-      <Breadcrumb items={[{ label: "Home", href: "#/" }, { label: "Structure" }]} />
-      <h2>Structure of the project</h2>
+      <Breadcrumb label={t("nav.path")} items={[{ label: t("nav.home"), href: "#/" }, { label: t("structure.title") }]} />
+      <h2>{t("structure.title")}</h2>
     </>
   );
   if (state.kind !== "ready") {
     return (
       <div data-app="structure" data-state={state.kind}>
         {heading}
-        <p data-part="message">{MESSAGES[state.kind]}</p>
+        <p data-part="message">{t(MESSAGES[state.kind])}</p>
       </div>
     );
   }
@@ -63,7 +64,7 @@ export function StructurePage({ state }: { state: StructureState }) {
     <div data-app="structure" data-state="ready">
       {heading}
       <section data-part="counts">
-        <h3>Documents ({structure.nodes})</h3>
+        <h3>{t("structure.documents", { count: structure.nodes })}</h3>
         <ul data-part="types">
           {typeCounts(structure).map(([type, count]) => (
             <li key={type}>
@@ -82,27 +83,27 @@ export function StructurePage({ state }: { state: StructureState }) {
       {sum && areas ? (
         <>
           <section data-part="totals">
-            <h3>Coverage</h3>
-            <Meter label="Requirements implemented" value={sum.implemented} max={sum.requirements} />
-            <Meter label="Scenarios verified" value={sum.verified} max={sum.scenarios} />
+            <h3>{t("structure.coverage")}</h3>
+            <Meter label={t("structure.implemented")} value={sum.implemented} max={sum.requirements} />
+            <Meter label={t("structure.verified")} value={sum.verified} max={sum.scenarios} />
           </section>
           <section data-part="areas">
-            <h3>Areas ({areas.length})</h3>
+            <h3>{t("structure.areas", { count: areas.length })}</h3>
             {gapsFirst(areas).map((a) => (
               <details key={a.folder} data-part="area" data-state={a.implemented >= a.requirements && a.verified >= a.scenarios ? "full" : "partial"}>
                 <summary>
                   <strong>{a.area}</strong> <code>{a.folder}</code>
                 </summary>
-                <Meter label="Requirements implemented" value={a.implemented} max={a.requirements} />
-                <Meter label="Scenarios verified" value={a.verified} max={a.scenarios} />
-                <Files label="Code" paths={a.code} />
-                <Files label="Tests" paths={a.tests} />
+                <Meter label={t("structure.implemented")} value={a.implemented} max={a.requirements} />
+                <Meter label={t("structure.verified")} value={a.verified} max={a.scenarios} />
+                <Files label={t("structure.code", { count: a.code.length })} paths={a.code} />
+                <Files label={t("structure.tests", { count: a.tests.length })} paths={a.tests} />
               </details>
             ))}
           </section>
         </>
       ) : (
-        <p data-part="message">Nothing is known about the code of this project: it has no tests module, so there is no coverage.</p>
+        <p data-part="message">{t("structure.no_code")}</p>
       )}
     </div>
   );

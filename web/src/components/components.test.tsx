@@ -11,6 +11,7 @@ import { Markdown } from "./Markdown";
 import { Pager } from "./Pager";
 import { Hit } from "./Hit";
 import { Meter } from "./Meter";
+import { Select } from "./Select";
 import { Gallery, stories } from "../Gallery";
 import { tokens } from "../design/tokens";
 
@@ -37,6 +38,7 @@ const cases: Case[] = [
   { ui: "markdown", element: <Markdown text="a" />, state: "idle" },
   { ui: "pager", element: <Pager previous={null} next={null} /> },
   { ui: "hit", element: <Hit title="t" place="p" />, state: "full" },
+  { ui: "select", element: <Select label="l" value="a" options={[{ value: "a", label: "A" }]} onChange={() => {}} /> },
   { ui: "meter", element: <Meter label="m" value={1} max={2} />, state: "partial" },
   { ui: "meter", element: <Meter label="m" value={2} max={2} />, state: "full" },
 ];

@@ -703,6 +703,24 @@ impl Server<'_> {
         }
     }
 
+    // spec: REQ-SERVE-0008
+    /// The languages the project lists for its documents and its queries, each once, in the
+    /// order of the config. The languages of `paths` are among those of the documents.
+    pub(crate) fn languages(&self) -> Vec<String> {
+        let search = &self.cfg.search;
+        let mut out: Vec<String> = Vec::new();
+        for language in search
+            .document_languages
+            .iter()
+            .chain(&search.query_languages)
+        {
+            if !out.contains(language) {
+                out.push(language.clone());
+            }
+        }
+        out
+    }
+
     /// The project folder this server reads.
     pub(crate) fn root(&self) -> &Path {
         self.root

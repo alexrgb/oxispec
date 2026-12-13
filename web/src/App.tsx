@@ -11,6 +11,9 @@ import { ApiError, fetchNode, fetchSearch, fetchStructure, fetchTree } from "./a
 import { Home } from "./pages/Home";
 import { StructurePage, type StructureState } from "./pages/StructurePage";
 import { SearchBox } from "./SearchBox";
+import { Select } from "./components/Select";
+import { LanguageContext } from "./i18n/context";
+import { LANGUAGE_KEY, chooseLanguage, languageNames, languages, translate } from "./i18n";
 import { SearchPage, type SearchState } from "./pages/SearchPage";
 import { parseRoute } from "./route";
 import { takeToken } from "./session";
@@ -59,6 +62,18 @@ export function App() {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
 
+  // The languages the project lists decide in which language the app opens.
+  const [projectLanguages, setProjectLanguages] = useState<string[]>([]);
+  const language = chooseLanguage(window.navigator.languages, projectLanguages, window.localStorage);
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
+  const chooseLanguageFor = (code: string) => {
+    window.localStorage.setItem(LANGUAGE_KEY, code);
+    redraw((n) => n + 1);
+  };
+  const t = (key: string, params?: Record<string, string | number>) => translate(language, key, params);
+
   const choose = (name: string | null) => {
     chooseTheme(window.localStorage, name);
     redraw((n) => n + 1);
@@ -68,7 +83,10 @@ export function App() {
   useEffect(() => {
     if (!token) return;
     fetchTree(token)
-      .then((docs) => setMenu({ kind: "ready", docs }))
+      .then(({ docs, languages: listed }) => {
+        setMenu({ kind: "ready", docs });
+        setProjectLanguages(listed);
+      })
       .catch((error: unknown) => setMenu({ kind: failure(error) === "refused" ? "refused" : "failed" }));
   }, [token]);
 
@@ -119,6 +137,7 @@ export function App() {
 
   const docs = menu.kind === "ready" ? menu.docs : [];
   return (
+    <LanguageContext.Provider value={{ language, t }}>
     <div data-app="shell">
       <header data-app="header">
         <div>
@@ -126,15 +145,16 @@ export function App() {
           <Breadcrumb
             items={
               route.page === "gallery"
-                ? [{ label: "Home", href: "#/" }, { label: "Gallery" }]
-                : [{ label: "Home" }]
+                ? [{ label: t("nav.home"), href: "#/" }, { label: t("nav.gallery") }]
+                : [{ label: t("nav.home") }]
             }
+            label={t("nav.path")}
           />
         </div>
         <SearchBox words={q} />
-        <div data-app="theme-switch" role="group" aria-label="Theme">
+        <div data-app="theme-switch" role="group" aria-label={t("theme.group")}>
           <Button variant="quiet" pressed={chosen === null} onClick={() => choose(null)}>
-            System
+            {t("theme.system")}
           </Button>
           {themes.map((t) => (
             <Button key={t.name} variant="quiet" pressed={chosen === t.name} onClick={() => choose(t.name)}>
@@ -142,6 +162,12 @@ export function App() {
             </Button>
           ))}
         </div>
+        <Select
+          label={t("language.label")}
+          value={language}
+          onChange={chooseLanguageFor}
+          options={languages().map((code) => ({ value: code, label: languageNames[code] ?? code }))}
+        />
       </header>
       <Layout menu={<Menu state={menu} open={openId} page={route.page === "structure" ? "structure" : undefined} />}>
         {route.page === "gallery" ? (
@@ -161,5 +187,6 @@ export function App() {
         )}
       </Layout>
     </div>
+    </LanguageContext.Provider>
   );
 }

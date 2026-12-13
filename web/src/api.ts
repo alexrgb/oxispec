@@ -59,9 +59,15 @@ export async function apiGet(path: string, token: string | null, get: Fetch = fe
   return reply.json();
 }
 
-export async function fetchTree(token: string | null, get: Fetch = fetch): Promise<Doc[]> {
-  const tree = (await apiGet("tree", token, get)) as { nodes?: Doc[] };
-  return tree.nodes ?? [];
+/** The documents the token may read, and the languages the project lists. */
+export interface Tree {
+  docs: Doc[];
+  languages: string[];
+}
+
+export async function fetchTree(token: string | null, get: Fetch = fetch): Promise<Tree> {
+  const tree = (await apiGet("tree", token, get)) as { nodes?: Doc[]; languages?: string[] };
+  return { docs: tree.nodes ?? [], languages: tree.languages ?? [] };
 }
 
 export async function fetchNode(id: string, token: string | null, get: Fetch = fetch): Promise<Detail> {
