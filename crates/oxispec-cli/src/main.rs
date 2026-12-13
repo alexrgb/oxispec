@@ -751,6 +751,10 @@ enum ThemeAction {
         /// The shipped theme whose values it starts from. Default: the one of its mode
         #[arg(long)]
         from: Option<String>,
+        /// Also write a `package.json` that depends on `@oxispec/design` and has a `preview`
+        /// script, which shows every component in the theme as it is edited (needs Node)
+        #[arg(long)]
+        package: bool,
     },
     /// Check a theme, or every theme of the project: unknown tokens, a rule that never applies,
     /// tokens left out, and colours too close to be read. Exit code 1 when there is an error
@@ -1556,8 +1560,13 @@ fn run(cli: Cli) -> Result<ExitCode> {
         } => {
             let root = project_root(cli.root.as_deref())?;
             match action {
-                ThemeAction::Init { name, mode, from } => {
-                    webtheme::init(&root, &name, &mode, from.as_deref())?;
+                ThemeAction::Init {
+                    name,
+                    mode,
+                    from,
+                    package,
+                } => {
+                    webtheme::init(&root, &name, &mode, from.as_deref(), package)?;
                     Ok(ExitCode::SUCCESS)
                 }
                 ThemeAction::Check { name, json } => {

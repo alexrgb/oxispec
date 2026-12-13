@@ -12022,6 +12022,46 @@ fn a_theme_is_started_from_the_full_list_of_tokens() {
     assert_eq!(checked.code, 0, "{}", checked.stdout);
 }
 
+// verifies: REQ-WEB-0025.S1
+#[test]
+fn a_theme_can_be_started_with_a_package_that_previews_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    project_with_a_theme_folder(p);
+    let out = run(p, &["web", "theme", "init", "ocean", "--package"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(out.stderr.contains("npm run preview"), "{}", out.stderr);
+    let folder = p.join("design/themes/ocean");
+    let manifest: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(folder.join("package.json")).unwrap()).unwrap();
+    assert_eq!(
+        manifest["devDependencies"]["@oxispec/design"],
+        env!("CARGO_PKG_VERSION")
+    );
+    assert_eq!(manifest["scripts"]["preview"], "oxispec-design preview .");
+    assert_eq!(manifest["private"], true);
+    assert_eq!(
+        fs::read_to_string(folder.join(".gitignore")).unwrap(),
+        "node_modules/\n"
+    );
+    // The extra files do not make it a worse theme.
+    let checked = run(p, &["web", "theme", "check", "ocean"]);
+    assert_eq!(checked.code, 0, "{}", checked.stdout);
+}
+
+// verifies: REQ-WEB-0025.S2
+#[test]
+fn a_theme_has_no_package_unless_one_is_asked_for() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    project_with_a_theme_folder(p);
+    assert_eq!(run(p, &["web", "theme", "init", "ocean"]).code, 0);
+    let folder = p.join("design/themes/ocean");
+    assert!(folder.join("theme.css").exists());
+    assert!(!folder.join("package.json").exists());
+    assert!(!folder.join(".gitignore").exists());
+}
+
 // verifies: REQ-WEB-0022.S2
 #[test]
 fn a_theme_is_not_started_from_a_bad_name_or_over_another() {

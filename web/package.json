@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:design": "node scripts/build-design.ts",
     "typecheck": "tsc --noEmit",
     "check:styles": "node scripts/check-styles.ts",
     "test": "vitest run",
