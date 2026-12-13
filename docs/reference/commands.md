@@ -551,10 +551,46 @@ Open the documentation in a browser: the web app and its API for this machine on
 
 ```text
 Usage: oxispec web [OPTIONS]
+       oxispec web <COMMAND>
 ```
 
 - `--listen <ADDRESS>`: Address to listen on; only this machine is allowed. The port 0 lets the system pick. Default: `127.0.0.1:0`.
 - `--audit-log <FILE>`: Where to append one JSON line per request. Default: .oxispec/server/audit.jsonl.
+
+Subcommands: `theme`
+
+### `oxispec web theme`
+
+Make and check the themes of a project (the folder `web: themes:` names)
+
+```text
+Usage: oxispec web theme [OPTIONS] <COMMAND>
+```
+
+Subcommands: `init`, `check`
+
+#### `oxispec web theme init`
+
+Start a theme: a folder with `theme.json` and a `theme.css` that lists every token of the design system and what it is for
+
+```text
+Usage: oxispec web theme init [OPTIONS] <NAME>
+```
+
+- `<NAME>`: The name of the theme: letters, digits, `-` and `_`.
+- `--mode <MODE>`: Whether the theme is a light one or a dark one. One of `light`, `dark`. Default: `light`.
+- `--from <FROM>`: The shipped theme whose values it starts from. Default: the one of its mode.
+
+#### `oxispec web theme check`
+
+Check a theme, or every theme of the project: unknown tokens, a rule that never applies, tokens left out, and colours too close to be read. Exit code 1 when there is an error
+
+```text
+Usage: oxispec web theme check [OPTIONS] [NAME]
+```
+
+- `<NAME>`: The theme to check. Default: all.
+- `--json`
 
 ## `oxispec search-words`
 

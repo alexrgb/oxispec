@@ -88,6 +88,22 @@ Each folder with a `theme.json` (`mode` is `light` or `dark`; `name` is optional
 
 A theme may keep files beside its style sheet (a logo, a font): images, fonts and styles are served; other types, hidden files and links that lead out of the folder are not.
 
+### Making and checking a theme
+
+```bash
+oxispec web theme init ocean --mode dark   # a folder with theme.json and theme.css
+oxispec web theme check                    # every theme of the project, or one by name
+```
+
+`web theme init NAME` makes `NAME` in the folder `web: themes:` names (`design/themes` when the config does not say; it then prints the lines to add to the config). `theme.css` lists **every token** of the design system, each with the line that says what it is for. The semantic tokens, which are what a theme sets, are set to the values of the shipped theme of the same mode, or of `--from light|dark`, so the theme looks right at once and is changed a value at a time. The basic tokens (the palette, the scales, the print margin) are commented out with their defaults: uncomment one to change it. It refuses a bad name, a folder that exists and a `--from` that is not shipped, and writes nothing then.
+
+`web theme check [NAME]` reads a theme, or all of them, and reports:
+
+- as **errors**: a `theme.json` that is missing or not valid (the `mode` has to be `light` or `dark`); a `theme.css` with no rule for `:root[data-theme="NAME"]`, so the theme never applies; a token it sets or reads with `var(...)` that the design system does not have (a typo); and a pair of colours that is read against each other with too little contrast: 4.5 to 1 for text and for links, and for the status and type colours on the page, 3 to 1 for the ring of the focus;
+- as **warnings**: a semantic token it leaves out (it then has the default of the design system, which is the light theme), and a colour it uses that is not written as `#rgb` or `#rrggbb`, so its contrast could not be computed.
+
+The exit code is 1 when there is an error and 0 otherwise, and `--json` prints the same as JSON. The list of tokens and the shipped themes are read from `design/tokens.json`, which the build of the app writes into the binary, so the check and the app are made from one list.
+
 ## Another front end
 
 ```yaml
@@ -117,6 +133,7 @@ web/
     searchData.ts           the marked words of a snippet, the filters, where to scroll the menu
     SearchBox.tsx           the box of the search on every page
     pages/SearchPage.tsx    the hits of a search
+    design/parse.ts         reads tokens.css; vite.config.ts writes design/tokens.json for the CLI
     pages/PrintView.tsx     the print view; printData.ts chooses and reads the documents
     pages/StructurePage.tsx the structure of the project; pages/Home.tsx the overview
     structureData.ts        percents, totals and the order of the areas

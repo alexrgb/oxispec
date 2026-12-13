@@ -11982,3 +11982,201 @@ fn the_browser_of_the_config_is_used_when_none_is_given() {
     );
     assert!(!p.join("a.pdf").exists());
 }
+
+/// A project whose themes are in `design/themes`.
+fn project_with_a_theme_folder(p: &Path) {
+    project_with_two_requirements_and_an_adr(p);
+    fs::create_dir_all(p.join("design/themes")).unwrap();
+    set_web_config(p, "web:\n  themes: design/themes\n");
+}
+
+// verifies: REQ-WEB-0022.S1
+#[test]
+fn a_theme_is_started_from_the_full_list_of_tokens() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    project_with_a_theme_folder(p);
+    let out = run(p, &["web", "theme", "init", "ocean", "--mode", "dark"]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let folder = p.join("design/themes/ocean");
+    let info: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(folder.join("theme.json")).unwrap()).unwrap();
+    assert_eq!(info["name"], "ocean");
+    assert_eq!(info["mode"], "dark");
+    let css = fs::read_to_string(folder.join("theme.css")).unwrap();
+    assert!(css.contains(":root[data-theme=\"ocean\"] {"), "{css}");
+    // The semantic tokens are set to the dark theme, each with what it is for.
+    assert!(
+        css.contains("/* Surface: the page */\n  --surface: var(--palette-gray-900);"),
+        "{css}"
+    );
+    assert!(
+        css.contains("--type-risk: var(--palette-amber-300);"),
+        "{css}"
+    );
+    // The basic tokens are there too, as comments with their defaults.
+    assert!(css.contains("/* --palette-gray-0: #ffffff; */"), "{css}");
+    assert!(css.contains("/* --print-margin: 20mm; */"), "{css}");
+    // A theme that is started is a good one.
+    let checked = run(p, &["web", "theme", "check", "ocean"]);
+    assert_eq!(checked.code, 0, "{}", checked.stdout);
+}
+
+// verifies: REQ-WEB-0022.S2
+#[test]
+fn a_theme_is_not_started_from_a_bad_name_or_over_another() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    project_with_a_theme_folder(p);
+    assert_eq!(run(p, &["web", "theme", "init", "ocean"]).code, 0);
+    let before = fs::read_to_string(p.join("design/themes/ocean/theme.css")).unwrap();
+    for (args, words) in [
+        (
+            &["web", "theme", "init", "a/b"][..],
+            "not a name for a theme",
+        ),
+        (
+            &["web", "theme", "init", "ocean", "--mode", "dark"],
+            "already exists",
+        ),
+        (
+            &["web", "theme", "init", "sea", "--from", "nonesuch"],
+            "no shipped theme `nonesuch`",
+        ),
+    ] {
+        let out = run(p, args);
+        assert_eq!(out.code, 2, "{args:?}");
+        assert!(out.stderr.contains(words), "{args:?}: {}", out.stderr);
+    }
+    assert!(!p.join("design/themes/sea").exists());
+    assert!(!p.join("design/themes/a").exists());
+    assert_eq!(
+        fs::read_to_string(p.join("design/themes/ocean/theme.css")).unwrap(),
+        before
+    );
+}
+
+// verifies: REQ-WEB-0023.S1
+#[test]
+fn a_theme_that_was_started_is_a_good_theme() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    project_with_a_theme_folder(p);
+    for (name, mode) in [("sea", "light"), ("night", "dark")] {
+        assert_eq!(
+            run(p, &["web", "theme", "init", name, "--mode", mode]).code,
+            0
+        );
+    }
+    let out = run(p, &["web", "theme", "check"]);
+    assert_eq!(out.code, 0, "{}", out.stdout);
+    assert!(
+        out.stdout
+            .contains("2 themes checked: 0 errors, 0 warnings"),
+        "{}",
+        out.stdout
+    );
+    let out = run(p, &["web", "theme", "check", "sea", "--json"]);
+    assert_eq!(out.code, 0, "{}", out.stdout);
+    let json: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
+    assert_eq!(json["errors"], 0);
+    assert_eq!(json["themes"][0]["theme"], "sea");
+}
+
+// verifies: REQ-WEB-0023.S2
+#[test]
+fn a_theme_with_faults_has_errors_that_name_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    project_with_a_theme_folder(p);
+    assert_eq!(run(p, &["web", "theme", "init", "sea"]).code, 0);
+    let folder = p.join("design/themes/sea");
+    let css = fs::read_to_string(folder.join("theme.css")).unwrap();
+    fs::write(
+        folder.join("theme.css"),
+        css.replace("--surface:", "--surfce:")
+            .replace("data-theme=\"sea\"", "data-theme=\"lake\""),
+    )
+    .unwrap();
+    fs::write(
+        folder.join("theme.json"),
+        "{\"name\": \"sea\", \"mode\": \"blue\"}",
+    )
+    .unwrap();
+    let out = run(p, &["web", "theme", "check", "sea"]);
+    assert_eq!(out.code, 1, "{}", out.stdout);
+    for words in [
+        "`--surfce` is not a token of the design system",
+        "`mode` has to be `light` or `dark`",
+        "`:root[data-theme=\"sea\"]`",
+    ] {
+        assert!(out.stdout.contains(words), "{words}: {}", out.stdout);
+    }
+    let out = run(p, &["web", "theme", "check", "nonesuch"]);
+    assert_eq!(out.code, 2);
+}
+
+// verifies: REQ-WEB-0023.S3
+#[test]
+fn a_theme_is_checked_for_colours_that_cannot_be_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    project_with_a_theme_folder(p);
+    assert_eq!(run(p, &["web", "theme", "init", "grey"]).code, 0);
+    assert_eq!(run(p, &["web", "theme", "init", "odd"]).code, 0);
+    let edit = |name: &str, from: &str, to: &str| {
+        let file = p.join(format!("design/themes/{name}/theme.css"));
+        let text = fs::read_to_string(&file).unwrap();
+        assert!(text.contains(from), "{from}");
+        fs::write(file, text.replace(from, to)).unwrap();
+    };
+    edit(
+        "grey",
+        "--text: var(--palette-gray-900);",
+        "--text: #777777;",
+    );
+    edit(
+        "grey",
+        "--surface: var(--palette-gray-0);",
+        "--surface: #808080;",
+    );
+    let out = run(p, &["web", "theme", "check", "grey"]);
+    assert_eq!(out.code, 1, "{}", out.stdout);
+    assert!(
+        out.stdout.contains("`--text` on `--surface` is 1.1"),
+        "{}",
+        out.stdout
+    );
+
+    edit(
+        "odd",
+        "--text: var(--palette-gray-900);",
+        "--text: rgb(17 24 39);",
+    );
+    let css = p.join("design/themes/odd/theme.css");
+    let text = fs::read_to_string(&css).unwrap();
+    let without_accent: String = text
+        .lines()
+        .filter(|l| !l.trim_start().starts_with("--accent:"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    fs::write(css, without_accent).unwrap();
+    let out = run(p, &["web", "theme", "check", "odd"]);
+    assert_eq!(out.code, 0, "{}", out.stdout);
+    assert!(
+        out.stdout.contains("`--accent` is not set"),
+        "{}",
+        out.stdout
+    );
+    assert!(
+        out.stdout
+            .contains("the colour of `--text` (rgb(17 24 39)) cannot be read"),
+        "{}",
+        out.stdout
+    );
+    assert!(
+        out.stdout.contains("0 errors, 2 warnings"),
+        "{}",
+        out.stdout
+    );
+}

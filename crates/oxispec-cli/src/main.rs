@@ -57,6 +57,7 @@ mod testruns;
 mod trace;
 mod webapi;
 mod webhost;
+mod webtheme;
 
 #[derive(Parser)]
 #[command(
@@ -289,7 +290,10 @@ enum Command {
     },
     /// Open the documentation in a browser: the web app and its API for this machine only,
     /// read-only, with a token that lives as long as the command. It prints the address to open
+    #[command(args_conflicts_with_subcommands = true)]
     Web {
+        #[command(subcommand)]
+        action: Option<WebAction>,
         /// Address to listen on; only this machine is allowed. The port 0 lets the system pick
         #[arg(long, default_value = "127.0.0.1:0", value_name = "ADDRESS")]
         listen: String,
@@ -722,6 +726,39 @@ enum Command {
         /// Read this product of a monorepo (a folder below this project with a project of its own)
         #[arg(long)]
         product: Option<String>,
+    },
+}
+
+#[derive(Subcommand)]
+enum WebAction {
+    /// Make and check the themes of a project (the folder `web: themes:` names)
+    Theme {
+        #[command(subcommand)]
+        action: ThemeAction,
+    },
+}
+
+#[derive(Subcommand)]
+enum ThemeAction {
+    /// Start a theme: a folder with `theme.json` and a `theme.css` that lists every token of the
+    /// design system and what it is for
+    Init {
+        /// The name of the theme: letters, digits, `-` and `_`
+        name: String,
+        /// Whether the theme is a light one or a dark one
+        #[arg(long, default_value = "light", value_parser = ["light", "dark"])]
+        mode: String,
+        /// The shipped theme whose values it starts from. Default: the one of its mode
+        #[arg(long)]
+        from: Option<String>,
+    },
+    /// Check a theme, or every theme of the project: unknown tokens, a rule that never applies,
+    /// tokens left out, and colours too close to be read. Exit code 1 when there is an error
+    Check {
+        /// The theme to check. Default: all
+        name: Option<String>,
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -1513,7 +1550,31 @@ fn run(cli: Cli) -> Result<ExitCode> {
             )?;
             Ok(ExitCode::SUCCESS)
         }
-        Command::Web { listen, audit_log } => {
+        Command::Web {
+            action: Some(WebAction::Theme { action }),
+            ..
+        } => {
+            let root = project_root(cli.root.as_deref())?;
+            match action {
+                ThemeAction::Init { name, mode, from } => {
+                    webtheme::init(&root, &name, &mode, from.as_deref())?;
+                    Ok(ExitCode::SUCCESS)
+                }
+                ThemeAction::Check { name, json } => {
+                    let clean = webtheme::check(&root, name.as_deref(), json)?;
+                    Ok(if clean {
+                        ExitCode::SUCCESS
+                    } else {
+                        ExitCode::FAILURE
+                    })
+                }
+            }
+        }
+        Command::Web {
+            action: None,
+            listen,
+            audit_log,
+        } => {
             let root = project_root(cli.root.as_deref())?;
             let cfg = config::load(&root)?;
             require_module(&cfg, "mcp")?;

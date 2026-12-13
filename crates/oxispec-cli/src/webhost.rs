@@ -19,6 +19,14 @@ mod embedded {
 /// The largest file read from a folder of the project.
 const MAX_FILE: u64 = 8 * 1024 * 1024;
 
+/// A file of the built app, by path, as it is in the binary.
+pub fn embedded_file(name: &str) -> Option<&'static [u8]> {
+    embedded::FILES
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, b)| *b)
+}
+
 /// What to answer with.
 pub struct Asset {
     pub content_type: &'static str,
@@ -178,7 +186,7 @@ impl Host {
 }
 
 /// A theme needs a name that is a plain word, so it can be a folder, a URL and a CSS selector.
-fn is_theme_id(name: &str) -> bool {
+pub fn is_theme_id(name: &str) -> bool {
     !name.is_empty()
         && name
             .bytes()
