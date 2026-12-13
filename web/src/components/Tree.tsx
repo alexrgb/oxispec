@@ -4,6 +4,8 @@ import "./tree.css";
 export interface TreeNode {
   id: string;
   label: string;
+  /** Where the label goes, for a node that is a page. Without it the label is a button. */
+  href?: string;
   children?: TreeNode[];
 }
 
@@ -17,11 +19,7 @@ export interface TreeProps {
   label: string;
 }
 
-function branch(
-  nodes: TreeNode[],
-  props: TreeProps,
-  level: number,
-): ReactNode {
+function branch(nodes: TreeNode[], props: TreeProps, level: number): ReactNode {
   return (
     <ul role={level === 1 ? "tree" : "group"} aria-label={level === 1 ? props.label : undefined}>
       {nodes.map((node) => {
@@ -38,9 +36,15 @@ function branch(
             data-part="item"
             data-state={state}
           >
-            <button type="button" data-part="label" onClick={() => props.onSelect?.(node.id)}>
-              {node.label}
-            </button>
+            {node.href ? (
+              <a data-part="label" href={node.href} aria-current={node.id === props.selected ? "page" : undefined}>
+                {node.label}
+              </a>
+            ) : (
+              <button type="button" data-part="label" onClick={() => props.onSelect?.(node.id)}>
+                {node.label}
+              </button>
+            )}
             {has && open ? branch(node.children ?? [], props, level + 1) : null}
           </li>
         );

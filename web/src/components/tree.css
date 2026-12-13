@@ -17,6 +17,7 @@
 }
 
 [data-ui="tree"] [data-part="label"] {
+  display: block;
   width: 100%;
   padding: var(--space-1) var(--space-2);
   border: 0;
@@ -26,6 +27,7 @@
   font-family: inherit;
   font-size: var(--font-size-2);
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
 }
 
