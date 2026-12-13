@@ -104,6 +104,25 @@ oxispec web theme check                    # every theme of the project, or one 
 
 The exit code is 1 when there is an error and 0 otherwise, and `--json` prints the same as JSON. The list of tokens and the shipped themes are read from `design/tokens.json`, which the build of the app writes into the binary, so the check and the app are made from one list.
 
+### The package `@oxispec/design`
+
+The design system is also an npm package, with the same version as oxispec. It is for two things: looking at a theme as it is edited, and writing a front end of your own (`app_dir`) from the same components.
+
+```bash
+oxispec web theme init ocean --mode dark --package
+cd design/themes/ocean && npm install && npm run preview
+```
+
+`--package` adds to the theme folder a `package.json` (it depends on `@oxispec/design` of the version of your oxispec, and has the script `preview`) and a `.gitignore` for `node_modules`. `npm run preview` is `oxispec-design preview .`: it opens the stories of every component, in every state, drawn in this theme, and a save of `theme.css` shows at once. Nothing of this is needed to make a theme: without Node, edit the file and look at `/gallery` in the running app.
+
+The package holds:
+
+- `@oxispec/design/base.css`: the tokens, the two shipped themes and a few rules for the page. Import it once.
+- `@oxispec/design/tokens.json`: the list of tokens, as `web theme init` reads it.
+- `@oxispec/design`: the React components (`Button`, `Tag`, `Tree`, `Tabs`, `Select`, `TextField`, `Markdown`, ...), as source with their styles, so your bundler builds them with the rest of your app. They need React 19, and every colour, size and space in them is a token, so a theme changes them.
+
+It is built from the sources of the app by `npm run build:design` in `web/` (the folder `web/dist-design`, which is not committed). The tests of the repository build it and check that every file it imports is in it. It is published by the owner of the `@oxispec` scope on npm; the release does not do it by itself.
+
 ## Another front end
 
 ```yaml

@@ -9,3 +9,6 @@
 # The web app
 web/node_modules/
 web/build/
+
+# The package of the design system, built by npm run build:design
+web/dist-design/

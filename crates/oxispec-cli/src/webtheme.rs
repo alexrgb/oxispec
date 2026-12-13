@@ -77,7 +77,8 @@ fn themes_dir(root: &Path, cfg: &config::Config) -> PathBuf {
 
 // spec: REQ-WEB-0022
 /// Makes a theme: its folder, `theme.json`, and `theme.css` with every token listed.
-pub fn init(root: &Path, name: &str, mode: &str, from: Option<&str>) -> Result<()> {
+// spec: REQ-WEB-0025
+pub fn init(root: &Path, name: &str, mode: &str, from: Option<&str>, package: bool) -> Result<()> {
     let cfg = config::load(root)?;
     if !webhost::is_theme_id(name) {
         bail!("`{name}` is not a name for a theme: use letters, digits, `-` and `_`");
@@ -123,7 +124,30 @@ pub fn init(root: &Path, name: &str, mode: &str, from: Option<&str>) -> Result<(
     let info = serde_json::to_string_pretty(&json!({"name": name, "mode": mode}))?;
     std::fs::write(dir.join("theme.json"), format!("{info}\n"))?;
     std::fs::write(dir.join("theme.css"), css)?;
+    if package {
+        // The design package has the version of oxispec, so the theme asks for this one.
+        let manifest = serde_json::to_string_pretty(&json!({
+            "name": format!("oxispec-theme-{}", name.to_lowercase().replace('_', "-")),
+            "private": true,
+            "version": "0.0.0",
+            "description": format!("The OxiSpec theme {name}, with a preview of the design system in it."),
+            "scripts": {"preview": "oxispec-design preview ."},
+            "devDependencies": {
+                "@oxispec/design": env!("CARGO_PKG_VERSION"),
+                "react": "^19.0.0",
+                "react-dom": "^19.0.0",
+            },
+        }))?;
+        std::fs::write(dir.join("package.json"), format!("{manifest}\n"))?;
+        std::fs::write(dir.join(".gitignore"), "node_modules/\n")?;
+    }
     outln!("{}", dir.join("theme.css").display());
+    if package {
+        eprintln!(
+            "to look at the theme: cd {} && npm install && npm run preview",
+            dir.display()
+        );
+    }
     if cfg.web.themes.is_none() {
         eprintln!(
             "the app lists the themes of a folder the config names: add\n\nweb:\n  themes: {DEFAULT_DIR}\n\nto .oxispec/config.yaml"

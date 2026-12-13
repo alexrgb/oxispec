@@ -580,6 +580,7 @@ Usage: oxispec web theme init [OPTIONS] <NAME>
 - `<NAME>`: The name of the theme: letters, digits, `-` and `_`.
 - `--mode <MODE>`: Whether the theme is a light one or a dark one. One of `light`, `dark`. Default: `light`.
 - `--from <FROM>`: The shipped theme whose values it starts from. Default: the one of its mode.
+- `--package`: Also write a `package.json` that depends on `@oxispec/design` and has a `preview` script, which shows every component in the theme as it is edited (needs Node).
 
 #### `oxispec web theme check`
 

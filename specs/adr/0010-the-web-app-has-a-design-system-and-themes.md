@@ -76,7 +76,7 @@ ADR-0009 lists five. This changes how the second is made, and leaves the others 
    1. The tooling (Vite, TypeScript, the check on styles), the tokens, the two themes, the first components with their stories, and `/gallery`.
    2. The server side: `oxispec web`, hosting of the built files and of project themes, `app_dir`.
    3. The menu and the page of a node, built from the components.
-   4. The package of the design system, `web theme init` and `web theme check`. Built in two pull requests: first the commands, which read the list of tokens that the build of the app writes (`design/tokens.json`); then the package, which publishes the files, the components and a preview.
+   4. The package of the design system, `web theme init` and `web theme check`. Built in two pull requests: first the commands, which read the list of tokens that the build of the app writes (`design/tokens.json`); then the package, which publishes the files, the components and a preview (built: `npm run build:design`, the command `oxispec-design preview`, and `web theme init --package`; the owner publishes it).
 
 ## Consequences
 

@@ -1,0 +1,29 @@
+/* The base of a page that uses the design system: the tokens, the two shipped themes, and the
+   few rules that make the page read in them. Import it once, before the styles of a theme. */
+@import "./src/design/tokens.css";
+@import "./src/themes/light/theme.css";
+@import "./src/themes/dark/theme.css";
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-2);
+  line-height: var(--line-height-normal);
+}
+
+a {
+  color: var(--accent);
+}
+
+code {
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-1);
+}
