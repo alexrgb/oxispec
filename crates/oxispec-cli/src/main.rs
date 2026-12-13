@@ -54,6 +54,7 @@ mod testplan;
 mod testruns;
 mod trace;
 mod webapi;
+mod webhost;
 
 #[derive(Parser)]
 #[command(
@@ -280,6 +281,16 @@ enum Command {
         /// Allow a non-local address because a TLS proxy in front encrypts the traffic
         #[arg(long)]
         behind_tls_proxy: bool,
+        /// Where to append one JSON line per request. Default: .oxispec/server/audit.jsonl
+        #[arg(long, value_name = "FILE")]
+        audit_log: Option<PathBuf>,
+    },
+    /// Open the documentation in a browser: the web app and its API for this machine only,
+    /// read-only, with a token that lives as long as the command. It prints the address to open
+    Web {
+        /// Address to listen on; only this machine is allowed. The port 0 lets the system pick
+        #[arg(long, default_value = "127.0.0.1:0", value_name = "ADDRESS")]
+        listen: String,
         /// Where to append one JSON line per request. Default: .oxispec/server/audit.jsonl
         #[arg(long, value_name = "FILE")]
         audit_log: Option<PathBuf>,
@@ -1489,6 +1500,13 @@ fn run(cli: Cli) -> Result<ExitCode> {
                     audit_log,
                 },
             )?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Web { listen, audit_log } => {
+            let root = project_root(cli.root.as_deref())?;
+            let cfg = config::load(&root)?;
+            require_module(&cfg, "mcp")?;
+            server::web(&root, &server::WebOptions { listen, audit_log })?;
             Ok(ExitCode::SUCCESS)
         }
         Command::Debt {

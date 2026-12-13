@@ -1,8 +1,57 @@
 # The web app
 
-The web app is the front of oxispec in a browser. It is React and TypeScript, built with Vite, and made of a design system of tokens ([ADR-0009](../specs/adr/0009-a-web-app-served-by-oxispec.md), [ADR-0010](../specs/adr/0010-the-web-app-has-a-design-system-and-themes.md)). Today it has the design system, the components and the gallery. The server that hosts it, the menu and the pages of nodes come in the next steps of those decisions.
+The web app is the front of oxispec in a browser. It is React and TypeScript, built with Vite, and made of a design system of tokens ([ADR-0009](../specs/adr/0009-a-web-app-served-by-oxispec.md), [ADR-0010](../specs/adr/0010-the-web-app-has-a-design-system-and-themes.md)). Today it has the design system, the components, the gallery, and the server that hosts them. The menu and the pages of nodes come in the next steps of those decisions.
 
 Using oxispec does not need Node. Node is only the tool that builds the app: the built files are committed in `crates/oxispec-cli/assets/web`, and the binary will carry them.
+
+## Opening it
+
+```bash
+oxispec web
+```
+
+starts a server for you, on this machine only, and prints an address such as `http://127.0.0.1:52144/#token=oxs_...`. Open it. The token is made when the command starts, is kept in memory only, and stops working when the command stops. It is after `#`, the part of an address that a browser does not send to a server. The app keeps it for the tab and takes it out of the address, so it is not in the history or in a link you copy.
+
+- `--listen ADDRESS` chooses the address. Only a loopback one is accepted; the default, `127.0.0.1:0`, lets the system pick a port. To share the documentation with a team, use [`oxispec serve`](mcp.md#serving-many-clients-over-http), which hosts the same app and API and asks for the tokens of `oxispec token add`.
+- It needs the module `mcp`, as the API is answered by the same tools. The requests are written to the audit log (`.oxispec/server/audit.jsonl`) as they are for `serve`.
+
+## What the server hosts
+
+| Path | What | Token |
+| --- | --- | --- |
+| `/` and under it | The built app that the binary carries (`GET` and `HEAD` only). | no |
+| `/themes/index.json`, `/themes/NAME/...` | The themes of the project, as the files are. | no |
+| `/api/v1/...` | The read-only [API](mcp.md#a-json-api-for-readers). | yes |
+| `/mcp` | The MCP endpoint of `serve`. | yes |
+
+The files of the app and of the themes are not the project, so they are served to anyone who can reach the server; what the project says is behind the API. Every file is sent with a content security policy that allows this origin only, `nosniff` and no referrer. The hashed files of the app are cached for good, and the page and the themes are not, so a change shows on the next page opened.
+
+## Themes of a project
+
+```yaml
+web:
+  themes: design/themes
+```
+
+```text
+design/themes/
+  ocean/
+    theme.json   {"name": "Ocean", "mode": "dark"}
+    theme.css    :root[data-theme="ocean"] { --surface: ...; }
+```
+
+Each folder with a `theme.json` (`mode` is `light` or `dark`; `name` is optional) and a `theme.css` is a theme. The folder name is its id: letters, digits, `-` and `_`. The server hosts the files as they are, lists the themes in `themes/index.json` each time it is asked, and the app adds them to the menu, after the shipped ones. Nothing is built, and a theme added while the server runs is there the next time the page is opened. A theme with the name of a shipped one (`light`, `dark`) replaces it. A folder that is not a theme is left out of the list and named, with the reason, under `problems`.
+
+A theme may keep files beside its style sheet (a logo, a font): images, fonts and styles are served; other types, hidden files and links that lead out of the folder are not.
+
+## Another front end
+
+```yaml
+web:
+  app_dir: design/app
+```
+
+The server hosts the files of that folder in place of the app in the binary, against the same API and the same themes. The folder has to be inside the project and have an `index.html`; the server refuses to start otherwise. A team that wants a design that tokens and hooks cannot reach writes its own front end, in any tool, and the server only hosts its files.
 
 ## Layout
 
@@ -17,8 +66,12 @@ web/
                             a .tsx, a .css and a .stories.tsx each
     Gallery.tsx             every story and every token, at #/gallery
     App.tsx                 the shell: the theme switch and the pages there are
+    session.ts              takes the token from the address
+    api.ts                  a GET to the API, with the token
+    design/projectThemes.ts reads themes/index.json and links the style sheets
   scripts/check-styles.ts   the check on styles
-crates/oxispec-cli/assets/web/   the built app, committed
+crates/oxispec-cli/assets/web/   the built app, committed; build.rs lists it for the binary
+crates/oxispec-cli/src/webhost.rs  what the server hosts: the app, the themes, app_dir
 ```
 
 ## Tokens

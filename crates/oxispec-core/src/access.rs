@@ -204,6 +204,25 @@ fn keep_out_of_git(root: &Path) {
     let _ = fs::write(path, text);
 }
 
+/// The one token of `oxispec web`: it lives as long as the process and is never written down, so
+/// only its hash is held here.
+pub struct Session {
+    hash: blake3::Hash,
+}
+
+impl Session {
+    pub fn new(secret: &str) -> Session {
+        Session {
+            hash: blake3::hash(secret.as_bytes()),
+        }
+    }
+
+    /// Whether `presented` is the secret. The comparison takes the same time whatever the input.
+    pub fn authenticate(&self, presented: &str) -> bool {
+        self.hash == blake3::hash(presented.as_bytes())
+    }
+}
+
 /// What one caller may see. Built from a [`Token`] by [`Policy::for_token`].
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Policy {

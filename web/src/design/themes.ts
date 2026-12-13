@@ -9,6 +9,8 @@ export interface Theme {
   name: string;
   mode: Mode;
   css: string;
+  /** For a theme of the project: where the server has its style sheet. */
+  href?: string;
 }
 
 /** The themes that ship with the app. */

@@ -187,6 +187,38 @@ pub struct Config {
     /// What the documents are written in, for `search`. See `search`.
     #[serde(default, skip_serializing_if = "SearchConfig::is_default")]
     pub search: SearchConfig,
+    /// What the web app is hosted from. See `web`.
+    #[serde(default, skip_serializing_if = "WebConfig::is_default")]
+    pub web: WebConfig,
+}
+
+/// What the web app is hosted from. See `docs/web.md`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WebConfig {
+    /// A folder of the project with one folder for each theme: `NAME/theme.css` and
+    /// `NAME/theme.json`. The server hosts them as they are.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub themes: Option<String>,
+    /// A folder of the project with another built front end, hosted in place of the one in the
+    /// binary. It needs an `index.html`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app_dir: Option<String>,
+}
+
+impl WebConfig {
+    fn is_default(&self) -> bool {
+        self.themes.is_none() && self.app_dir.is_none()
+    }
+
+    fn check(&self) -> Result<(), String> {
+        for (key, dir) in [("themes", &self.themes), ("app_dir", &self.app_dir)] {
+            if let Some(dir) = dir {
+                check_docs_dir(dir).map_err(|why| format!("{key}: {why}"))?;
+            }
+        }
+        Ok(())
+    }
 }
 
 /// The languages the documents are written in. English is the default.
@@ -442,6 +474,7 @@ impl Config {
             external: BTreeMap::new(),
             docs_dir: DEFAULT_DOCS_DIR.to_string(),
             search: SearchConfig::default(),
+            web: WebConfig::default(),
         }
     }
 
@@ -499,6 +532,9 @@ fn parse_text(path: &Path, text: &str) -> Result<Config, Error> {
     }
     if let Err(why) = config.search.check() {
         return Err(Error::Yaml(path.to_path_buf(), format!("search: {why}")));
+    }
+    if let Err(why) = config.web.check() {
+        return Err(Error::Yaml(path.to_path_buf(), format!("web: {why}")));
     }
     if let Err(why) = crate::sources::validate(&config.sources) {
         return Err(Error::Yaml(path.to_path_buf(), format!("sources: {why}")));

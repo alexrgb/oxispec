@@ -18,12 +18,13 @@ use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result, anyhow, bail};
-use oxispec_core::access::{Policy, Store, TOKEN_PREFIX};
+use oxispec_core::access::{Policy, Session, Store, TOKEN_PREFIX};
 use serde_json::{Value, json};
 use tiny_http::{Header, Method, Request, Response, StatusCode};
 
 use crate::mcp::{Server, error};
 use crate::webapi;
+use crate::webhost::Host;
 
 /// The largest request body.
 const MAX_BODY: u64 = 1024 * 1024;
@@ -33,6 +34,20 @@ pub struct ServeOptions {
     pub listen: String,
     pub behind_tls_proxy: bool,
     pub audit_log: Option<PathBuf>,
+}
+
+/// `oxispec web`: the app for the person at this machine.
+pub struct WebOptions {
+    pub listen: String,
+    pub audit_log: Option<PathBuf>,
+}
+
+/// How a request proves who it is.
+enum Auth {
+    /// The tokens of the project, read from their file on each request.
+    Tokens,
+    /// The one token of this process, which sees everything.
+    Session(Session),
 }
 
 fn now() -> u64 {
@@ -160,26 +175,83 @@ pub fn serve(root: &Path, options: &ServeOptions) -> Result<()> {
     if Store::load(root)?.tokens.is_empty() {
         bail!("no tokens yet; create one with `oxispec token add NAME`");
     }
-    let audit_path = options
-        .audit_log
-        .clone()
-        .unwrap_or_else(|| root.join(".oxispec/server/audit.jsonl"));
+    let announce = |bound: SocketAddr, audit_path: &Path| {
+        // One line: a program that reads the address and closes the pipe must not find a second.
+        eprintln!(
+            "serving {} on http://{bound}/mcp (read-only; audit log {}); the web app is at http://{bound}/",
+            root.display(),
+            audit_path.display()
+        );
+    };
+    run(
+        root,
+        addr,
+        !options.behind_tls_proxy,
+        options.audit_log.clone(),
+        Auth::Tokens,
+        &announce,
+    )
+}
+
+// spec: REQ-WEB-0005
+/// Serves the app and the API on this machine only, to whoever has the address with the token
+/// that this process made. Nothing is written about the token, and it stops with the process.
+pub fn web(root: &Path, options: &WebOptions) -> Result<()> {
+    let addr: SocketAddr = options
+        .listen
+        .parse()
+        .with_context(|| format!("`{}` is not an address like 127.0.0.1:7979", options.listen))?;
+    if !addr.ip().is_loopback() {
+        bail!(
+            "`oxispec web` listens on this machine only, and {addr} is not; \
+             use `oxispec serve` to share the documentation with a team"
+        );
+    }
+    let secret = new_secret()?;
+    let announce = |bound: SocketAddr, _: &Path| {
+        eprintln!(
+            "serving {} for this machine only (read-only); the token lives as long as this process",
+            root.display()
+        );
+        // The token is in the part of the address after `#`, which a browser does not send.
+        outln!("http://{bound}/#token={secret}");
+    };
+    run(
+        root,
+        addr,
+        true,
+        options.audit_log.clone(),
+        Auth::Session(Session::new(&secret)),
+        &announce,
+    )
+}
+
+/// The server both commands run: the API and the MCP endpoint, and the files of the app.
+/// `announce` says where it listens, once it does.
+fn run(
+    root: &Path,
+    addr: SocketAddr,
+    loopback_only: bool,
+    audit_log: Option<PathBuf>,
+    auth: Auth,
+    announce: &dyn Fn(SocketAddr, &Path),
+) -> Result<()> {
+    let audit_path = audit_log.unwrap_or_else(|| root.join(".oxispec/server/audit.jsonl"));
     let audit = Audit::open(&audit_path)?;
     let mcp = Server::new(root, true)?;
+    let host = Host::new(root, &oxispec_core::config::load(root)?.web)?;
     let http =
         tiny_http::Server::http(addr).map_err(|e| anyhow!("cannot listen on {addr}: {e}"))?;
     // With port 0 the system picks one, so say which.
     let bound = http.server_addr().to_ip().unwrap_or(addr);
-    eprintln!(
-        "serving {} on http://{bound}/mcp (read-only; audit log {})",
-        root.display(),
-        audit_path.display()
-    );
+    announce(bound, &audit_path);
     let state = State {
         root,
         mcp: &mcp,
         audit: &audit,
-        loopback_only: !options.behind_tls_proxy,
+        host: &host,
+        auth: &auth,
+        loopback_only,
     };
     std::thread::scope(|scope| {
         for _ in 0..WORKERS {
@@ -201,6 +273,8 @@ struct State<'a> {
     root: &'a Path,
     mcp: &'a Server<'a>,
     audit: &'a Audit,
+    host: &'a Host,
+    auth: &'a Auth,
     /// Only accept requests addressed to localhost, which stops a web page from
     /// reaching the server through a DNS name that points at this machine.
     loopback_only: bool,
@@ -245,7 +319,7 @@ impl State<'_> {
             return self.handle_api(request, &path, peer);
         }
         if path != "/mcp" {
-            return plain(request, 404, "not found");
+            return self.handle_file(request, &path);
         }
         if *request.method() != Method::Post {
             let allow = Header::from_bytes("Allow", "POST").expect("a header");
@@ -297,6 +371,46 @@ impl State<'_> {
     }
 }
 
+impl State<'_> {
+    // spec: REQ-WEB-0006
+    /// The app, and the themes of the project: a file for a path, to `GET` and `HEAD` only.
+    fn handle_file(&self, request: Request, path: &str) {
+        let method = request.method().clone();
+        if method != Method::Get && method != Method::Head {
+            let allow = Header::from_bytes("Allow", "GET, HEAD").expect("a header");
+            let _ = request.respond(
+                Response::from_string("use GET")
+                    .with_status_code(405)
+                    .with_header(allow),
+            );
+            return;
+        }
+        let Some(asset) = self.host.get(path) else {
+            return plain(request, 404, "not found");
+        };
+        let mut response = Response::from_data(asset.body.into_owned())
+            .with_header(Header::from_bytes("Content-Type", asset.content_type).expect("a header"))
+            .with_header(Header::from_bytes("Cache-Control", asset.cache).expect("a header"));
+        for (name, value) in FILE_HEADERS {
+            response = response.with_header(Header::from_bytes(*name, *value).expect("a header"));
+        }
+        let _ = request.respond(response);
+    }
+}
+
+/// What every file carries. The app asks the same server for everything and loads nothing from
+/// elsewhere, so nothing else is allowed. Styles may be set on an element (a swatch).
+const FILE_HEADERS: &[(&str, &str)] = &[
+    (
+        "Content-Security-Policy",
+        "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; \
+         base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    ),
+    ("X-Content-Type-Options", "nosniff"),
+    ("Referrer-Policy", "no-referrer"),
+    ("X-Frame-Options", "DENY"),
+];
+
 /// Why a request is turned away before it is read.
 enum Refusal {
     /// No token, or one that is not known (or was revoked).
@@ -308,17 +422,26 @@ enum Refusal {
 impl State<'_> {
     /// Who is asking. The file is read each time, so a revoked token stops working at once.
     fn identify(&self, request: &Request) -> Result<(Policy, String), Refusal> {
-        let store = Store::load(self.root).map_err(|e| {
-            eprintln!("{e}");
-            Refusal::Unreadable
-        })?;
         let presented = header(request, "Authorization")
             .and_then(|v| v.strip_prefix("Bearer ").map(|t| t.trim().to_string()));
-        presented
-            .as_deref()
-            .and_then(|t| store.authenticate(t))
-            .map(|token| (Policy::for_token(token), token.name.clone()))
-            .ok_or(Refusal::Unauthenticated)
+        match self.auth {
+            Auth::Session(session) => presented
+                .as_deref()
+                .is_some_and(|t| session.authenticate(t))
+                .then(|| (Policy::full(), "web".to_string()))
+                .ok_or(Refusal::Unauthenticated),
+            Auth::Tokens => {
+                let store = Store::load(self.root).map_err(|e| {
+                    eprintln!("{e}");
+                    Refusal::Unreadable
+                })?;
+                presented
+                    .as_deref()
+                    .and_then(|t| store.authenticate(t))
+                    .map(|token| (Policy::for_token(token), token.name.clone()))
+                    .ok_or(Refusal::Unauthenticated)
+            }
+        }
     }
 
     fn refuse(&self, request: Request, refusal: Refusal, peer: &Option<String>) {
