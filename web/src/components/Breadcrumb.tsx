@@ -7,9 +7,9 @@ export interface Crumb {
 }
 
 // spec: REQ-WEB-0003
-export function Breadcrumb({ items }: { items: Crumb[] }) {
+export function Breadcrumb({ items, label = "Path to this page" }: { items: Crumb[]; label?: string }) {
   return (
-    <nav data-ui="breadcrumb" aria-label="Path to this page">
+    <nav data-ui="breadcrumb" aria-label={label}>
       <ol>
         {items.map((item, index) => {
           const last = index === items.length - 1;

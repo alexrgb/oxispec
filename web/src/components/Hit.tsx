@@ -12,6 +12,8 @@ export interface HitProps {
   section?: string | null;
   place: string;
   partial?: boolean;
+  /** What a partial hit says, in the language of the page. */
+  partialLabel?: string;
   /** The snippet as parts; the marked ones are the words that were found. */
   snippet?: Part[];
 }
@@ -19,14 +21,14 @@ export interface HitProps {
 // spec: REQ-WEB-0013
 // spec: REQ-WEB-0014
 /** One hit of a search. The snippet is shown as text, the found words as marked elements. */
-export function Hit({ title, href, type, status, section, place, partial, snippet }: HitProps) {
+export function Hit({ title, href, type, status, section, place, partial, partialLabel = "some of the words", snippet }: HitProps) {
   return (
     <article data-ui="hit" data-state={partial ? "partial" : "full"}>
       <h3 data-part="title">{href ? <a href={href}>{title}</a> : title}</h3>
       <div data-part="facts">
         {type ? <Tag kind="type" value={type} /> : null}
         {status ? <Tag kind="status" value={status} /> : null}
-        {partial ? <span data-part="partial">some of the words</span> : null}
+        {partial ? <span data-part="partial">{partialLabel}</span> : null}
       </div>
       {section ? <p data-part="section">{section}</p> : null}
       {snippet && snippet.length > 0 ? (

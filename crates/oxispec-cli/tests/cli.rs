@@ -5218,6 +5218,35 @@ fn the_structure_has_no_areas_without_the_tests_module() {
     assert!(structure.get("areas").is_none(), "{structure}");
 }
 
+// verifies: REQ-SERVE-0008.S1
+#[test]
+fn the_tree_names_the_languages_of_the_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    project_with_two_requirements_and_an_adr(p);
+    let plain = make_token(p, "web", None);
+    let server = start_server(p, &[]);
+    let (_, tree) = api_get(&server, &plain, "/api/v1/tree");
+    assert_eq!(tree["languages"], serde_json::json!(["en"]), "{tree}");
+    drop(server);
+
+    let config = p.join(".oxispec/config.yaml");
+    let mut text = std::fs::read_to_string(&config).unwrap();
+    text.push_str("search:\n  document_languages: [en, de]\n  query_languages: [de, ja]\n");
+    std::fs::write(&config, text).unwrap();
+    let limited = make_token(p, "adrs", Some("adr"));
+    let server = start_server(p, &[]);
+    for token in [&plain, &limited] {
+        let (status, tree) = api_get(&server, token, "/api/v1/tree");
+        assert_eq!(status, 200, "{tree}");
+        assert_eq!(
+            tree["languages"],
+            serde_json::json!(["en", "de", "ja"]),
+            "{tree}"
+        );
+    }
+}
+
 // verifies: REQ-SERVE-0005.S2
 #[test]
 fn the_json_api_answers_bad_requests_and_accepts_only_get() {
@@ -11403,11 +11432,51 @@ fn http_full(
     }
     request += "Content-Length: 0\r\n\r\n";
     stream.write_all(request.as_bytes()).unwrap();
-    let mut reply = String::new();
-    stream.read_to_string(&mut reply).unwrap();
-    let status = reply.split(' ').nth(1).unwrap().parse().unwrap();
-    let (head, body) = reply.split_once("\r\n\r\n").unwrap_or((&reply, ""));
-    (status, head.to_ascii_lowercase(), body.to_string())
+    let mut raw = Vec::new();
+    stream.read_to_end(&mut raw).unwrap();
+    let split = raw
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .map_or(raw.len(), |i| i + 4);
+    let head = String::from_utf8_lossy(&raw[..split.saturating_sub(4)]).into_owned();
+    let status = head.split(' ').nth(1).unwrap().parse().unwrap();
+    let mut body = raw[split..].to_vec();
+    // A long body comes in chunks, and a chunk can end inside a character: undo the chunks
+    // on the bytes, and only then read the text.
+    if head
+        .to_ascii_lowercase()
+        .contains("transfer-encoding: chunked")
+    {
+        body = unchunk(&body);
+    }
+    (
+        status,
+        head.to_ascii_lowercase(),
+        String::from_utf8_lossy(&body).into_owned(),
+    )
+}
+
+/// The bytes of a body sent with `Transfer-Encoding: chunked`.
+fn unchunk(mut rest: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    while let Some(end) = rest.windows(2).position(|w| w == b"\r\n") {
+        let size = usize::from_str_radix(
+            std::str::from_utf8(&rest[..end])
+                .unwrap()
+                .split(';')
+                .next()
+                .unwrap()
+                .trim(),
+            16,
+        )
+        .unwrap();
+        if size == 0 {
+            break;
+        }
+        out.extend_from_slice(&rest[end + 2..end + 2 + size]);
+        rest = &rest[end + 2 + size + 2..];
+    }
+    out
 }
 
 /// The path of the script and of the style sheet that the page of the app names.

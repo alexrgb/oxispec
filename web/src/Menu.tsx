@@ -3,6 +3,7 @@ import type { Doc } from "./api";
 import { Tree } from "./components/Tree";
 import { expandedGroups, menuTree } from "./menuData";
 import { scrollFor } from "./searchData";
+import { useT } from "./i18n/context";
 
 export type MenuState =
   | { kind: "loading" }
@@ -14,10 +15,10 @@ export type MenuState =
 const NONE: Doc[] = [];
 
 const MESSAGES: Record<Exclude<MenuState["kind"], "ready">, string> = {
-  loading: "Loading the documents...",
-  "no-token": "No token. Open the address that oxispec web printed.",
-  refused: "The server did not accept this token. Open the address that oxispec web printed.",
-  failed: "The server could not be reached.",
+  loading: "menu.loading",
+  "no-token": "menu.no_token",
+  refused: "error.refused",
+  failed: "error.unreachable",
 };
 
 // spec: REQ-WEB-0010
@@ -33,6 +34,7 @@ export function Menu({
   /** The page that is open when it is not a document. */
   page?: "structure";
 }) {
+  const t = useT();
   const docs = state.kind === "ready" ? state.docs : NONE;
   // The groups that are open: that of the open document, and those the reader opens.
   const [expanded, setExpanded] = useState<string[]>(() => expandedGroups(docs, open));
@@ -56,25 +58,25 @@ export function Menu({
 
   if (state.kind !== "ready") {
     return (
-      <nav data-app="menu" data-state={state.kind} aria-label="Documents">
-        <p>{MESSAGES[state.kind]}</p>
+      <nav data-app="menu" data-state={state.kind} aria-label={t("menu.label")}>
+        <p>{t(MESSAGES[state.kind])}</p>
       </nav>
     );
   }
   if (state.docs.length === 0) {
     return (
-      <nav data-app="menu" data-state="empty" aria-label="Documents">
-        <p>This project has no documents yet.</p>
+      <nav data-app="menu" data-state="empty" aria-label={t("menu.label")}>
+        <p>{t("menu.empty")}</p>
       </nav>
     );
   }
   return (
-    <nav ref={nav} data-app="menu" data-state="ready" aria-label="Documents">
+    <nav ref={nav} data-app="menu" data-state="ready" aria-label={t("menu.label")}>
       <a data-part="structure" href="#/structure" aria-current={page === "structure" ? "page" : undefined}>
-        Structure of the project
+        {t("menu.structure")}
       </a>
       <Tree
-        label="Documents"
+        label={t("menu.label")}
         nodes={menuTree(state.docs)}
         selected={open ?? undefined}
         expanded={expanded}

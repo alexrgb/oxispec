@@ -3,6 +3,7 @@ import { Breadcrumb } from "../components/Breadcrumb";
 import { Hit } from "../components/Hit";
 import { filtersOf, highlight, withoutAnchors } from "../searchData";
 import type { Doc } from "../api";
+import { useT } from "../i18n/context";
 import { nodeHref, searchHref, type SearchParams } from "../route";
 
 export type SearchState =
@@ -12,9 +13,9 @@ export type SearchState =
   | { kind: "ready"; hits: ApiHit[] };
 
 const MESSAGES = {
-  loading: "Searching...",
-  refused: "The server did not accept this token. Open the address that oxispec web printed.",
-  failed: "The server could not be reached.",
+  loading: "search.loading",
+  refused: "error.refused",
+  failed: "error.unreachable",
 };
 
 /** A row of links that narrows the hits by one thing; the one that is on is marked, and it turns itself off. */
@@ -51,11 +52,12 @@ function Filter({
 // spec: REQ-WEB-0013
 /** The hits of a search, or in their place why there are none. */
 export function SearchPage({ params, docs, state }: { params: SearchParams; docs: Doc[]; state: SearchState }) {
+  const t = useT();
   const { types, statuses } = filtersOf(docs);
   const heading = (
     <>
-      <Breadcrumb items={[{ label: "Home", href: "#/" }, { label: "Search" }]} />
-      <h2>{params.q ? `Search: ${params.q}` : "Search"}</h2>
+      <Breadcrumb label={t("nav.path")} items={[{ label: t("nav.home"), href: "#/" }, { label: t("search.title") }]} />
+      <h2>{params.q ? t("search.title_for", { words: params.q }) : t("search.title")}</h2>
     </>
   );
   const message = (text: string) => (
@@ -64,31 +66,29 @@ export function SearchPage({ params, docs, state }: { params: SearchParams; docs
       <p data-part="message">{text}</p>
     </div>
   );
-  if (params.q.trim() === "") return message("Type some words in the box to search the documents.");
-  if (state.kind !== "ready") return message(MESSAGES[state.kind]);
+  if (params.q.trim() === "") return message(t("search.no_words"));
+  if (state.kind !== "ready") return message(t(MESSAGES[state.kind]));
   const known = new Map(docs.map((d) => [d.id, d]));
   return (
     <div data-app="search-page">
       {heading}
       <Filter
-        label="Type"
+        label={t("search.type")}
         values={types}
         current={params.type}
         href={(type) => searchHref({ ...params, type: type ?? "" })}
       />
       <Filter
-        label="Status"
+        label={t("search.status")}
         values={statuses}
         current={params.status}
         href={(status) => searchHref({ ...params, status: status ?? "" })}
       />
       {state.hits.length === 0 ? (
-        <p data-part="message">Nothing found for these words.</p>
+        <p data-part="message">{t("search.nothing")}</p>
       ) : (
         <>
-          <p data-part="count">
-            {state.hits.length} hit{state.hits.length === 1 ? "" : "s"}
-          </p>
+          <p data-part="count">{t("search.count", { count: state.hits.length })}</p>
           {state.hits.map((hit, i) => (
             <Hit
               key={`${hit.path}:${hit.line ?? ""}:${i}`}
@@ -100,6 +100,7 @@ export function SearchPage({ params, docs, state }: { params: SearchParams; docs
               section={hit.section ? withoutAnchors(hit.section) : hit.section}
               place={hit.line ? `${hit.path}:${hit.line}` : hit.path}
               partial={hit.partial}
+              partialLabel={t("hit.partial")}
               snippet={hit.snippet ? highlight(withoutAnchors(hit.snippet)) : undefined}
             />
           ))}

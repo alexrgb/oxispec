@@ -199,7 +199,7 @@ describe("where a page is", () => {
         <NodePage id="REQ-GONE-0001" docs={docs} state={{ kind: "missing" }} />
       </Layout>,
     );
-    expect(html).toContain("REQ-GONE-0001</code> is not here, or this token may not read it");
+    expect(html).toContain("REQ-GONE-0001 is not here, or this token may not read it.");
     expect(html).toContain('data-app="menu"');
     expect(html).toContain("requirement (3)");
 
@@ -244,7 +244,7 @@ describe("the search", () => {
     const page = renderToStaticMarkup(
       <SearchPage params={{ q: "session", type: "requirement" }} docs={docs} state={{ kind: "ready", hits }} />,
     );
-    expect(page).toContain("4 hits");
+    expect(page).toContain("Hits: 4");
     expect(page).toContain('<a href="#/node/REQ-AUTH-0001">Admin session timeout</a>');
     expect(page).toContain('data-ui="tag" data-variant="type" data-state="requirement"');
     expect(page).toContain("<mark>session</mark>");
@@ -410,15 +410,15 @@ describe("the home page", () => {
   // verifies: REQ-WEB-0016.S1
   it("gives the overview with the structure, only the count without it, and the menu links to the structure", () => {
     const withAreas = renderToStaticMarkup(<Home docs={docs} structure={{ kind: "ready", structure: structure([FULL, GAP]) }} />);
-    expect(withAreas).toContain("5 documents in this project.");
-    expect(withAreas).toContain("3 requirements, 66.6% implemented;");
-    expect(withAreas).toContain("4 scenarios, 75% verified.");
+    expect(withAreas).toContain("Documents in this project: 5.");
+    expect(withAreas).toContain("Requirements: 3, 66.6% implemented.");
+    expect(withAreas).toContain("Scenarios: 4, 75% verified.");
     expect(withAreas).toContain('href="#/structure"');
 
     for (const state of [{ kind: "ready", structure: structure() }, { kind: "hidden" }, { kind: "loading" }] as StructureState[]) {
       const bare = renderToStaticMarkup(<Home docs={docs} structure={state} />);
-      expect(bare, state.kind).toContain("5 documents in this project.");
-      expect(bare).not.toContain("implemented;");
+      expect(bare, state.kind).toContain("Documents in this project: 5.");
+      expect(bare).not.toContain("implemented.");
       expect(bare).toContain('href="#/structure"');
     }
 
