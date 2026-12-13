@@ -176,12 +176,12 @@ pub fn serve(root: &Path, options: &ServeOptions) -> Result<()> {
         bail!("no tokens yet; create one with `oxispec token add NAME`");
     }
     let announce = |bound: SocketAddr, audit_path: &Path| {
+        // One line: a program that reads the address and closes the pipe must not find a second.
         eprintln!(
-            "serving {} on http://{bound}/mcp (read-only; audit log {})",
+            "serving {} on http://{bound}/mcp (read-only; audit log {}); the web app is at http://{bound}/",
             root.display(),
             audit_path.display()
         );
-        eprintln!("the web app is at http://{bound}/");
     };
     run(
         root,
