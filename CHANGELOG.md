@@ -4,6 +4,22 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-13
+
+The web app, its design system and export to PDF.
+
+### Added
+
+- **A web app.** `oxispec web` serves an app on this machine, opens it with a token that is kept in memory and written nowhere, and shows the menu of the documents, a page for each document (its text, links, code and tests, and where it sits in its type), a search box on every page, and a page of the structure of the project with the counts and the coverage. The texts of the interface are in English, German, Spanish, French, Japanese, Polish, Russian and Chinese; the app opens in the language of the browser. `oxispec serve` has a read-only JSON API under `/api/v1/` for it (`tree`, `nodes/ID`, `search`, `structure`), and `web: app_dir:` hosts another front end in its place.
+- **A design system and themes.** Every colour, size and space of the app is a token, and a check fails on a value in a component. There is a light and a dark theme that follow the system until the reader chooses, and a project adds its own under `web: themes:`. `oxispec web theme init NAME` starts a theme from the full list of tokens, each with what it is for; `oxispec web theme check` reports unknown tokens, a rule that never applies, tokens left out, and colours with too little contrast. `--package` adds a `package.json` so the theme can be looked at in the stories of every component.
+- **The package `@oxispec/design`** (same version as oxispec): the tokens, the shipped themes, the React components as source, and `oxispec-design preview`, for a team that writes its own front end or a theme. It is built from `web/` by `npm run build:design`.
+- **`oxispec export`** writes the nodes of a project as one JSON document: every type of node, the links between them and the text.
+- **`oxispec export --format pdf --out FILE`** prints the print view of the app (a cover, contents, and each document on a page) with a headless Chrome, Chromium or Edge, found in the usual places or named by `--browser` or `web: browser:`. `--theme` names the theme; a choice that selects nothing is refused before the browser starts, and the file is written whole or not at all. The print view is also reached from the app by "Save as PDF".
+
+### Fixed
+
+- Updated `notify` to 8.2.2.
+
 ## [0.2.0] - 2026-12-11
 
 ### Added

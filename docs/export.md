@@ -1,6 +1,6 @@
 # Export
 
-`oxispec export` writes the nodes of a project as one document, for a program that needs more than `oxispec read --json` gives: every type of node (decisions, test cases, risks), the links between them, and the text. Only JSON is built. PDF is planned in [ADR-0011](../specs/adr/0011-export-to-json-and-pdf.md), made by a browser from the print view of the web app, and is not built yet.
+`oxispec export` writes the nodes of a project as one document, for a program that needs more than `oxispec read --json` gives: every type of node (decisions, test cases, risks), the links between them, and the text. It writes JSON, and PDF too ([ADR-0011](../specs/adr/0011-export-to-json-and-pdf.md)), which a browser makes from the print view of the web app.
 
 ```bash
 oxispec export --out docs/project.json
