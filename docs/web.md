@@ -1,6 +1,6 @@
 # The web app
 
-The web app is the front of oxispec in a browser. It is React and TypeScript, built with Vite, and made of a design system of tokens ([ADR-0009](../specs/adr/0009-a-web-app-served-by-oxispec.md), [ADR-0010](../specs/adr/0010-the-web-app-has-a-design-system-and-themes.md)). Today it has the design system, the components, the gallery, the server that hosts them, a menu of the documents and the page of a document. Search, the structure view and translations come in the next steps of those decisions.
+The web app is the front of oxispec in a browser. It is React and TypeScript, built with Vite, and made of a design system of tokens ([ADR-0009](../specs/adr/0009-a-web-app-served-by-oxispec.md), [ADR-0010](../specs/adr/0010-the-web-app-has-a-design-system-and-themes.md)). Today it has the design system, the components, the gallery, the server that hosts them, a menu of the documents, the page of a document and search. The structure view and translations come in the next steps of those decisions.
 
 Using oxispec does not need Node. Node is only the tool that builds the app: the built files are committed in `crates/oxispec-cli/assets/web`, and the binary will carry them.
 
@@ -14,6 +14,15 @@ starts a server for you, on this machine only, and prints an address such as `ht
 
 - `--listen ADDRESS` chooses the address. Only a loopback one is accepted; the default, `127.0.0.1:0`, lets the system pick a port. To share the documentation with a team, use [`oxispec serve`](mcp.md#serving-many-clients-over-http), which hosts the same app and API and asks for the tokens of `oxispec token add`.
 - It needs the module `mcp`, as the API is answered by the same tools. The requests are written to the audit log (`.oxispec/server/audit.jsonl`) as they are for `serve`.
+
+## Searching
+
+- **A box on every page** (in the header) searches the documents with the search of the API, the one `oxispec search` uses, so the languages of the project, related words and vectors work the same. Submitting it goes to `#/search?q=WORDS`, so a search has an address you can keep or send, and the back button brings back the words.
+- **The hits** are listed with the type and the status as tags, the title as a link to the page of the document, the section where the words were found, and the path with the line. The words that matched are marked in the snippet. A hit for only some of the words says so. A hit that is not a node (a plain document in the docs folder) has no link, and neither has one whose node the menu does not have.
+- **Filters** by type and by status are links under the title. Each keeps the words and the other filter, and the one that is on turns itself off when clicked.
+- **Nothing to show** is said in words: no words in the box, nothing found, a token the server refuses, a server that cannot be reached.
+- **The marked words are elements and the rest is text.** The API puts the matched words between `**`; the app shows those as marked elements and everything else as text, so a snippet that holds HTML shows it as text. (The search no longer lets bold in a document pass as a match: `**` in a snippet marks a matched word and nothing else.)
+- **The menu** scrolls to the open document when the menu is longer than its place, so a document far down the list is in view.
 
 ## Reading the documents
 
@@ -69,13 +78,16 @@ web/
     design/tokens.ts        reads tokens.css for the gallery and the tests
     design/themes.ts        the shipped themes, and which one to show
     themes/light|dark/      theme.css (sets the tokens) and theme.json (name, mode)
-    components/             Button, Tag, TextField, Tabs, Breadcrumb, Tree, Markdown, Pager:
+    components/             Button, Tag, TextField, Tabs, Breadcrumb, Tree, Markdown, Pager, Hit:
                             a .tsx, a .css and a .stories.tsx each
     Gallery.tsx             every story and every token, at #/gallery
     App.tsx                 the shell: the theme switch and the pages there are
     session.ts              takes the token from the address
     api.ts                  a GET to the API, with the token, and the shapes of its answers
-    route.ts                the address of a page: #/node/ID, #/gallery
+    route.ts                the address of a page: #/node/ID, #/search?q=..., #/gallery
+    searchData.ts           the marked words of a snippet, the filters, where to scroll the menu
+    SearchBox.tsx           the box of the search on every page
+    pages/SearchPage.tsx    the hits of a search
     menuData.ts             the menu as a tree, the neighbours of a document, the text for reading
     Menu.tsx, Layout.tsx    the menu and the page beside it
     pages/NodePage.tsx      the page of a document

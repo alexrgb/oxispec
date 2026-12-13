@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Doc } from "./api";
 import { Tree } from "./components/Tree";
 import { expandedGroups, menuTree } from "./menuData";
+import { scrollFor } from "./searchData";
 
 export type MenuState =
   | { kind: "loading" }
@@ -31,6 +32,15 @@ export function Menu({ state, open }: { state: MenuState; open: string | null })
       return more.length === 0 ? now : [...now, ...more];
     });
   }, [docs, open]);
+  // The open document is brought into view when the menu is longer than its place.
+  const nav = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const menu = nav.current;
+    const item = menu?.querySelector<HTMLElement>('[data-state="selected"]');
+    if (!menu || !item) return;
+    const top = item.getBoundingClientRect().top - menu.getBoundingClientRect().top + menu.scrollTop;
+    menu.scrollTop = scrollFor({ top, height: item.offsetHeight }, { height: menu.clientHeight, scroll: menu.scrollTop });
+  }, [open, expanded, state.kind]);
   const toggle = (id: string) =>
     setExpanded((now) => (now.includes(id) ? now.filter((g) => g !== id) : [...now, id]));
 
@@ -49,7 +59,7 @@ export function Menu({ state, open }: { state: MenuState; open: string | null })
     );
   }
   return (
-    <nav data-app="menu" data-state="ready" aria-label="Documents">
+    <nav ref={nav} data-app="menu" data-state="ready" aria-label="Documents">
       <Tree
         label="Documents"
         nodes={menuTree(state.docs)}

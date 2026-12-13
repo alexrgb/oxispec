@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { Detail, Doc } from "./api";
+import type { Detail, Doc, Hit as ApiHit } from "./api";
 import { Layout } from "./Layout";
 import { Menu } from "./Menu";
 import { NodePage } from "./pages/NodePage";
 import { Markdown } from "./components/Markdown";
 import { Pager } from "./components/Pager";
 import { menuTree, neighbours, withoutFrontMatter } from "./menuData";
-import { nodeHref, parseRoute } from "./route";
+import { nodeHref, parseRoute, searchHref } from "./route";
+import { SearchPage } from "./pages/SearchPage";
+import { SearchBox } from "./SearchBox";
+import { Hit } from "./components/Hit";
+import { filtersOf, highlight, scrollFor } from "./searchData";
 
 const doc = (id: string, type: string, title: string): Doc => ({ id, type, title, status: "accepted", path: `x/${id}.md` });
 
@@ -198,5 +202,122 @@ describe("where a page is", () => {
     const links = renderToStaticMarkup(<NodePage id="REQ-AUTH-0001" docs={docs} state={{ kind: "ready", detail }} section="links" />);
     expect(links).toContain('<span data-state="restricted">[restricted node]</span>');
     expect(links).not.toContain("href=\"#/node/%5Brestricted");
+  });
+});
+
+const hit = (over: Partial<ApiHit>): ApiHit => ({
+  id: "REQ-AUTH-0001",
+  title: "Admin session timeout",
+  type: "requirement",
+  status: "accepted",
+  path: "specs/auth/admin-session-timeout.md",
+  line: 13,
+  section: "Requirement: Admin session timeout > Scenario: Idle admin {#S1}",
+  snippet: "The system SHALL end an idle administrator **session** after the **timeout**.",
+  score: 1,
+  ...over,
+});
+
+describe("the search", () => {
+  // verifies: REQ-WEB-0013.S1
+  it("has the hits with their facts, the words marked and filters that keep each other", () => {
+    expect(searchHref({ q: "session timeout" })).toBe("#/search?q=session+timeout");
+    expect(parseRoute("#/search?q=session+timeout&type=adr&status=accepted")).toEqual({
+      page: "search",
+      q: "session timeout",
+      type: "adr",
+      status: "accepted",
+    });
+    expect(parseRoute("#/search")).toEqual({ page: "search", q: "" });
+    expect(filtersOf(docs)).toEqual({ types: ["adr", "requirement", "risk"], statuses: ["accepted"] });
+
+    const hits = [
+      hit({}),
+      hit({ id: "REQ-AUTH-0003", title: "Password reset", partial: true, status: "draft", line: null }),
+      hit({ id: null, title: null, type: null, status: null, path: "specs/notes/plain.md", line: 5, section: "Harbour notes > Cranes" }),
+      hit({ id: "REQ-HIDDEN-0001", title: "Hidden" }),
+    ];
+    const page = renderToStaticMarkup(
+      <SearchPage params={{ q: "session", type: "requirement" }} docs={docs} state={{ kind: "ready", hits }} />,
+    );
+    expect(page).toContain("4 hits");
+    expect(page).toContain('<a href="#/node/REQ-AUTH-0001">Admin session timeout</a>');
+    expect(page).toContain('data-ui="tag" data-variant="type" data-state="requirement"');
+    expect(page).toContain("<mark>session</mark>");
+    expect(page).toContain("Requirement: Admin session timeout &gt; Scenario: Idle admin");
+    expect(page).toContain("specs/auth/admin-session-timeout.md:13");
+    expect(page).not.toContain("{#S1}");
+    // A hit for some of the words says so; a hit with no line shows the path alone.
+    expect(page).toContain("some of the words");
+    expect(page).toContain(">specs/auth/admin-session-timeout.md</code>");
+    // A document that is not a node, and one the menu does not have, are not links.
+    expect(page).toContain("<h3 data-part=\"title\">specs/notes/plain.md</h3>");
+    expect(page).toContain("<h3 data-part=\"title\">Hidden</h3>");
+    // The links of the filters keep the words and the other filter; the one that is on turns off.
+    expect(page).toContain('href="#/search?q=session" aria-current="true" data-state="selected">requirement');
+    expect(page).toContain('<a href="#/search?q=session&amp;type=requirement&amp;status=accepted">accepted</a>');
+    expect(page).toContain('<a href="#/search?q=session&amp;type=adr">adr</a>');
+
+    const form = renderToStaticMarkup(<SearchBox words="session" />);
+    expect(form).toContain('role="search"');
+    expect(form).toContain('value="session"');
+  });
+
+  // verifies: REQ-WEB-0013.S2
+  it("says in words why there are no hits", () => {
+    const cases: [string, Parameters<typeof SearchPage>[0]["state"], string][] = [
+      ["", { kind: "loading" }, "Type some words"],
+      ["   ", { kind: "loading" }, "Type some words"],
+      ["x", { kind: "loading" }, "Searching..."],
+      ["x", { kind: "refused" }, "did not accept this token"],
+      ["x", { kind: "failed" }, "could not be reached"],
+      ["x", { kind: "ready", hits: [] }, "Nothing found for these words."],
+    ];
+    for (const [q, state, words] of cases) {
+      const html = renderToStaticMarkup(<SearchPage params={{ q }} docs={docs} state={state} />);
+      expect(html, `${q}/${state.kind}`).toContain(words);
+      expect(html).not.toContain('data-ui="hit"');
+    }
+  });
+});
+
+describe("the marked words", () => {
+  // verifies: REQ-WEB-0014.S1
+  it("are elements, and everything else in a snippet is text", () => {
+    expect(highlight("a **b** c **d**")).toEqual([
+      { text: "a ", marked: false },
+      { text: "b", marked: true },
+      { text: " c ", marked: false },
+      { text: "d", marked: true },
+    ]);
+    expect(highlight("no marks")).toEqual([{ text: "no marks", marked: false }]);
+    expect(highlight("lone ** mark")).toEqual([{ text: "lone ** mark", marked: false }]);
+    expect(highlight("")).toEqual([]);
+
+    const two = renderToStaticMarkup(<Hit title="t" place="p" snippet={highlight("a **b** c **d**")} />);
+    expect(two.match(/<mark>/g)).toHaveLength(2);
+    expect(two).toContain("<mark>b</mark><span> c </span>");
+
+    const evil = renderToStaticMarkup(
+      <Hit title="t" place="p" snippet={highlight("<img src=x onerror=alert(1)><script>x</script> **")} />,
+    );
+    expect(evil).not.toContain("<script");
+    expect(evil).not.toContain("<img");
+    expect(evil).not.toContain("<mark>");
+    expect(evil).toContain("&lt;script&gt;");
+    expect(evil).toContain(" **");
+  });
+});
+
+describe("the menu is scrolled to the open document", () => {
+  // verifies: REQ-WEB-0010.S3
+  it("puts a document far down in the middle, and leaves one that is in view", () => {
+    const menu = { height: 400, scroll: 0 };
+    expect(scrollFor({ top: 30, height: 20 }, menu)).toBe(0);
+    expect(scrollFor({ top: 1000, height: 20 }, menu)).toBe(810);
+    // Seen already, after the reader has scrolled: it stays.
+    expect(scrollFor({ top: 1000, height: 20 }, { height: 400, scroll: 900 })).toBe(900);
+    // Above the part that is shown: it comes back into the middle, never below the top.
+    expect(scrollFor({ top: 100, height: 20 }, { height: 400, scroll: 900 })).toBe(0);
   });
 });

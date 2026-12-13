@@ -17,7 +17,7 @@ The system SHALL find the nodes that hold every word asked for in their text, ti
 
 #### Scenario: Snippets {#S3}
 - **WHEN** a word is found in the text
-- **THEN** the snippet is one line with the matched word marked
+- **THEN** the snippet is one line with the matched word marked, and the only text in `**` is a matched word: bold in the document is shown plain
 
 #### Scenario: Filters {#S4}
 - **WHEN** the query names a type, a status or both
