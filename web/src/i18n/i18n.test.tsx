@@ -17,7 +17,7 @@ const store = (value: string | null) => ({ getItem: () => value });
 function keysInSource(): Set<string> {
   const root = fileURLToPath(new URL("..", import.meta.url));
   const found = new Set<string>();
-  const pattern = /["']((?:nav|theme|language|common|error|menu|home|node|pager|search|hit|structure)\.[a-z_.]+)["']/g;
+  const pattern = /["']((?:nav|theme|language|common|error|menu|home|node|pager|search|hit|structure|print)\.[a-z_.]+)["']/g;
   for (const file of readdirSync(root, { recursive: true, encoding: "utf8" })) {
     if (!/\.tsx?$/.test(file) || /\.(test|stories)\.tsx?$/.test(file) || file.startsWith("i18n")) continue;
     for (const match of readFileSync(join(root, file), "utf8").matchAll(pattern)) found.add(match[1] ?? "");

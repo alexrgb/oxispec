@@ -53,5 +53,18 @@
   "structure.areas": "Áreas ({count})",
   "structure.code": "Código ({count})",
   "structure.tests": "Pruebas ({count})",
-  "structure.no_code": "No se sabe nada del código de este proyecto: no tiene el módulo tests, así que no hay cobertura."
+  "structure.no_code": "No se sabe nada del código de este proyecto: no tiene el módulo tests, así que no hay cobertura.",
+  "print.title": "Vista de impresión",
+  "print.scope": "Qué imprimir",
+  "print.scope.all": "Todo el proyecto",
+  "print.scope.node": "Este documento: {id}",
+  "print.scope.type": "Todos los documentos de tipo {type}",
+  "print.scope.area": "Funcionalidad: {area}",
+  "print.save": "Guardar como PDF",
+  "print.loading": "Leyendo los documentos: {done} de {total}...",
+  "print.empty": "Nada coincide con lo elegido.",
+  "print.date": "Fecha: {date}",
+  "print.revision": "Revisión: {revision}",
+  "print.documents": "Documentos: {count}",
+  "print.contents": "Contenido"
 }

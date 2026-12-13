@@ -4,10 +4,20 @@ export interface SearchParams {
   status?: string;
 }
 
+/** What the print view is of: one document, a functionality, a type, or all when none is given. */
+export interface PrintParams {
+  node?: string;
+  area?: string;
+  type?: string;
+  /** Open the print dialog of the browser as soon as the view is ready. */
+  auto?: boolean;
+}
+
 export type Route =
   | { page: "home" }
   | { page: "gallery" }
   | { page: "structure" }
+  | ({ page: "print" } & PrintParams)
   | { page: "node"; id: string }
   | ({ page: "search" } & SearchParams);
 
@@ -28,6 +38,16 @@ export function parseRoute(hash: string): Route {
     if (status) route.status = status;
     return route;
   }
+  if (path === "print" || path.startsWith("print?")) {
+    const params = new URLSearchParams(path.slice("print".length + 1));
+    const route: Route = { page: "print" };
+    for (const key of ["node", "area", "type"] as const) {
+      const value = params.get(key);
+      if (value) route[key] = value;
+    }
+    if (params.get("auto") === "1") route.auto = true;
+    return route;
+  }
   const node = /^node\/(.+)$/.exec(path)?.[1];
   if (node) {
     try {
@@ -42,6 +62,19 @@ export function parseRoute(hash: string): Route {
 /** The address of the page of a document. */
 export function nodeHref(id: string): string {
   return `#/node/${encodeURIComponent(id)}`;
+}
+
+// spec: REQ-WEB-0018
+/** The address of the print view of what is chosen. */
+export function printHref(params: PrintParams): string {
+  const query = new URLSearchParams();
+  for (const key of ["node", "area", "type"] as const) {
+    const value = params[key];
+    if (value) query.set(key, value);
+  }
+  if (params.auto) query.set("auto", "1");
+  const text = query.toString();
+  return text ? `#/print?${text}` : "#/print";
 }
 
 /** The address of a search: the words, and the type and the status when there are some. */

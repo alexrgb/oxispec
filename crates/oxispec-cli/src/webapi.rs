@@ -9,7 +9,7 @@
 //!
 //! | route | answer |
 //! |---|---|
-//! | `/api/v1/tree` | every node the token may read: `id`, `type`, `title`, `status`, `path`, and the `languages` of the project |
+//! | `/api/v1/tree` | every node the token may read: `id`, `type`, `title`, `status`, `path`, the `project` (its name and revision) and its `languages` |
 //! | `/api/v1/nodes/ID` | the node, what links to it, its text and, for a full token, its code and tests |
 //! | `/api/v1/search?q=WORDS` | the hits of `oxispec search`; `type`, `status` and `limit` narrow it |
 //! | `/api/v1/structure` | the status of the project: counts and coverage, and its `areas` |
@@ -113,10 +113,12 @@ fn tree(server: &Server, policy: &Policy) -> Reply {
         })
         .collect();
     nodes.sort_by(|a, b| a["id"].as_str().cmp(&b["id"].as_str()));
+    let (name, revision) = server.project();
     reply(
         200,
         json!({
             "schema_version": oxispec_core::OUTPUT_SCHEMA_VERSION,
+            "project": {"name": name, "revision": revision},
             "languages": server.languages(),
             "nodes": nodes,
         }),

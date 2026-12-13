@@ -40,6 +40,14 @@ export function currentTheme(store: Store, systemDark: boolean, themes: Theme[] 
   return (themes.find((t) => t.mode === wanted) ?? themes[0])?.name ?? "light";
 }
 
+// spec: REQ-WEB-0019
+/** The theme the print view is drawn in: a light one, the chosen one when it is light. */
+export function printTheme(name: string, themes: Theme[] = shippedThemes): string {
+  const chosen = themes.find((t) => t.name === name);
+  if (chosen?.mode === "light") return name;
+  return themes.find((t) => t.mode === "light")?.name ?? name;
+}
+
 /** Keeps the reader's choice, or forgets it when it is `null` (follow the system). */
 export function chooseTheme(store: Store, name: string | null): void {
   if (name === null) store.removeItem(STORAGE_KEY);

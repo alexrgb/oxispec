@@ -5,20 +5,16 @@ import { Markdown } from "../components/Markdown";
 import { Pager } from "../components/Pager";
 import { Tabs } from "../components/Tabs";
 import { Tag } from "../components/Tag";
-import { forReading, neighbours } from "../menuData";
+import { baseId, forReading, neighbours } from "../menuData";
 import { useT } from "../i18n/context";
-import { nodeHref } from "../route";
+import { nodeHref, printHref } from "../route";
+import { Button } from "../components/Button";
 
 export type NodeState =
   | { kind: "loading" }
   | { kind: "missing" }
   | { kind: "failed" }
   | { kind: "ready"; detail: Detail };
-
-/** The ID of a document from a reference to it, which may name a scenario: `REQ-A-1.S1`. */
-function baseId(reference: string): string {
-  return reference.replace(/\.[A-Za-z][\w-]*$/, "");
-}
 
 /** A document as a link when it is one of those the menu has, and as text when it is not. */
 function Reference({ id, docs }: { id: string; docs: Doc[] }) {
@@ -126,6 +122,9 @@ function Ready({ id, detail, docs, section: first }: { id: string; detail: Detai
         <Tag kind="type" value={node.type} />
         {node.status ? <Tag kind="status" value={node.status} /> : null}
         <code>{node.path}</code>
+        <Button variant="quiet" onClick={() => (window.location.hash = printHref({ node: node.id, auto: true }))}>
+          {t("print.save")}
+        </Button>
       </div>
       <Tabs label={t("node.tabs")} items={items} selected={section} onSelect={setSection} />
       <div data-part="section">

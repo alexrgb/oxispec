@@ -83,6 +83,10 @@
   --size-menu: 20rem;
   /* Size: the tallest the menu of documents gets before it scrolls */
   --size-menu-height: 80vh;
+  /* Print: the margin of a printed page; a theme may set its own */
+  --print-margin: 20mm;
+  /* Print: the size of the text on a printed page */
+  --print-font-size: 11pt;
   /* Border: the width of a line around a control or a panel */
   --border-width: 1px;
   /* Border: the width of the focus ring */

@@ -63,11 +63,21 @@ export async function apiGet(path: string, token: string | null, get: Fetch = fe
 export interface Tree {
   docs: Doc[];
   languages: string[];
+  /** The name of the project and the commit it is at, when it is in a repository. */
+  project: { name: string; revision: string | null };
 }
 
 export async function fetchTree(token: string | null, get: Fetch = fetch): Promise<Tree> {
-  const tree = (await apiGet("tree", token, get)) as { nodes?: Doc[]; languages?: string[] };
-  return { docs: tree.nodes ?? [], languages: tree.languages ?? [] };
+  const tree = (await apiGet("tree", token, get)) as {
+    nodes?: Doc[];
+    languages?: string[];
+    project?: { name?: string; revision?: string | null };
+  };
+  return {
+    docs: tree.nodes ?? [],
+    languages: tree.languages ?? [],
+    project: { name: tree.project?.name ?? "", revision: tree.project?.revision ?? null },
+  };
 }
 
 export async function fetchNode(id: string, token: string | null, get: Fetch = fetch): Promise<Detail> {

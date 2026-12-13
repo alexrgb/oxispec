@@ -1,14 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "./components/Button";
 import { Breadcrumb } from "./components/Breadcrumb";
 import { Gallery } from "./Gallery";
 import { Layout } from "./Layout";
 import { Menu, type MenuState } from "./Menu";
 import { NodePage, type NodeState } from "./pages/NodePage";
-import { chooseTheme, chosenTheme, currentTheme, shippedThemes, type Theme } from "./design/themes";
+import { chooseTheme, chosenTheme, currentTheme, printTheme, shippedThemes, type Theme } from "./design/themes";
 import { linkThemes, loadProjectThemes, mergeThemes } from "./design/projectThemes";
 import { ApiError, fetchNode, fetchSearch, fetchStructure, fetchTree } from "./api";
 import { Home } from "./pages/Home";
+import { PrintView, type PrintState } from "./pages/PrintView";
+import { readAll, selectDocs } from "./printData";
 import { StructurePage, type StructureState } from "./pages/StructurePage";
 import { SearchBox } from "./SearchBox";
 import { Select } from "./components/Select";
@@ -58,12 +60,15 @@ export function App() {
   }, []);
 
   const theme = chosen ?? currentTheme(window.localStorage, dark, themes);
+  // A page to print is drawn on light paper, whatever theme the reader reads in.
+  const shownTheme = route.page === "print" ? printTheme(theme, themes) : theme;
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-  }, [theme]);
+    document.documentElement.dataset.theme = shownTheme;
+  }, [shownTheme]);
 
   // The languages the project lists decide in which language the app opens.
   const [projectLanguages, setProjectLanguages] = useState<string[]>([]);
+  const [project, setProject] = useState({ name: "", revision: null as string | null });
   const language = chooseLanguage(window.navigator.languages, projectLanguages, window.localStorage);
   useEffect(() => {
     document.documentElement.lang = language;
@@ -83,9 +88,10 @@ export function App() {
   useEffect(() => {
     if (!token) return;
     fetchTree(token)
-      .then(({ docs, languages: listed }) => {
+      .then(({ docs, languages: listed, project: named }) => {
         setMenu({ kind: "ready", docs });
         setProjectLanguages(listed);
+        setProject(named);
       })
       .catch((error: unknown) => setMenu({ kind: failure(error) === "refused" ? "refused" : "failed" }));
   }, [token]);
@@ -105,6 +111,44 @@ export function App() {
       current = false;
     };
   }, [openId, token]);
+
+  // The print view reads the documents chosen, a few at a time, and is ready when all are in.
+  const printing = route.page === "print" ? route : null;
+  const printIds = printing && menu.kind === "ready" ? selectDocs(menu.docs, printing).map((d) => d.id) : [];
+  const printKey = printIds.join("\n");
+  const [printState, setPrintState] = useState<PrintState>({ kind: "loading", done: 0, total: 0 });
+  useEffect(() => {
+    if (!printing) return;
+    if (!token || menu.kind === "refused") return setPrintState({ kind: menu.kind === "refused" ? "refused" : "failed" });
+    if (menu.kind === "failed") return setPrintState({ kind: "failed" });
+    const ids = printKey === "" ? [] : printKey.split("\n");
+    let current = true;
+    setPrintState({ kind: "loading", done: 0, total: ids.length });
+    readAll(
+      ids,
+      (id) => fetchNode(id, token),
+      (done) => current && setPrintState({ kind: "loading", done, total: ids.length }),
+      (error) => failure(error) === "missing",
+    )
+      .then((details) => current && setPrintState({ kind: "ready", details }))
+      .catch((error: unknown) => {
+        if (current) setPrintState({ kind: failure(error) === "refused" ? "refused" : "failed" });
+      });
+    return () => {
+      current = false;
+    };
+    // The print is read again when what is chosen changes, not when the route object does.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [printing !== null, printKey, token, menu.kind]);
+  // "Save as PDF" on a page asks for the print dialog once, when the view is ready.
+  const asked_print = useRef("");
+  useEffect(() => {
+    if (!printing?.auto || printState.kind !== "ready" || asked_print.current === printKey) return;
+    asked_print.current = printKey;
+    window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}#/print`);
+    setTimeout(() => window.print(), 0);
+  }, [printing, printState.kind, printKey]);
+  const today = new Date().toLocaleDateString(language, { dateStyle: "long" });
 
   const asked = route.page === "search" ? route : null;
   const [found, setFound] = useState<SearchState>({ kind: "loading" });
@@ -180,6 +224,8 @@ export function App() {
             docs={docs}
             state={token ? found : { kind: "failed" }}
           />
+        ) : printing ? (
+          <PrintView what={printing} docs={docs} project={project} date={today} state={printState} />
         ) : route.page === "structure" ? (
           <StructurePage state={structure} />
         ) : (

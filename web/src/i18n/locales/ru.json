@@ -53,5 +53,18 @@
   "structure.areas": "Области ({count})",
   "structure.code": "Код ({count})",
   "structure.tests": "Тесты ({count})",
-  "structure.no_code": "О коде этого проекта ничего не известно: в нём нет модуля tests, поэтому нет и покрытия."
+  "structure.no_code": "О коде этого проекта ничего не известно: в нём нет модуля tests, поэтому нет и покрытия.",
+  "print.title": "Версия для печати",
+  "print.scope": "Что печатать",
+  "print.scope.all": "Весь проект",
+  "print.scope.node": "Этот документ: {id}",
+  "print.scope.type": "Все документы типа {type}",
+  "print.scope.area": "Функциональность: {area}",
+  "print.save": "Сохранить как PDF",
+  "print.loading": "Чтение документов: {done} из {total}...",
+  "print.empty": "Ничего не подходит под выбор.",
+  "print.date": "Дата: {date}",
+  "print.revision": "Ревизия: {revision}",
+  "print.documents": "Документов: {count}",
+  "print.contents": "Содержание"
 }

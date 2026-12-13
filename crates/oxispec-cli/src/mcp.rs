@@ -703,6 +703,18 @@ impl Server<'_> {
         }
     }
 
+    // spec: REQ-SERVE-0009
+    /// The name of the project, which is the name of its folder, and the short ID of the commit
+    /// it is at, or `None` when it is no repository or has no commit yet.
+    pub(crate) fn project(&self) -> (String, Option<String>) {
+        let folder = std::fs::canonicalize(self.root).unwrap_or_else(|_| self.root.to_path_buf());
+        let name = folder
+            .file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+        let revision = git::resolve_rev(self.root, "HEAD").ok().map(|r| r.short);
+        (name, revision)
+    }
+
     // spec: REQ-SERVE-0008
     /// The languages the project lists for its documents and its queries, each once, in the
     /// order of the config. The languages of `paths` are among those of the documents.
