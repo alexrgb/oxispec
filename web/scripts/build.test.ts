@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "vite";
+import { tokens } from "../src/design/tokens";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
@@ -38,5 +39,28 @@ describe("the built app", () => {
     expect(Object.keys(a).some((f) => f.endsWith(".js"))).toBe(true);
     expect(Object.keys(a).some((f) => f.endsWith(".css"))).toBe(true);
     expect(hashes(second)).toEqual(a);
+  });
+});
+
+describe("the list of the design system", () => {
+  // verifies: REQ-WEB-0021.S1
+  it("has every token and the shipped themes, and is the same from one build to the next", async () => {
+    const first = mkdtempSync(join(tmpdir(), "oxispec-design-a-"));
+    const second = mkdtempSync(join(tmpdir(), "oxispec-design-b-"));
+    await buildTo(first);
+    await buildTo(second);
+    const text = readFileSync(join(first, "design/tokens.json"), "utf8");
+    expect(readFileSync(join(second, "design/tokens.json"), "utf8")).toBe(text);
+    const list = JSON.parse(text) as {
+      tokens: { name: string; layer: string; value: string; purpose: string }[];
+      themes: Record<string, { mode: string; values: Record<string, string> }>;
+    };
+    expect(list.tokens).toEqual(tokens);
+    expect(list.tokens.every((t) => t.purpose !== "")).toBe(true);
+    expect(Object.keys(list.themes)).toEqual(["light", "dark"]);
+    expect(list.themes.dark?.mode).toBe("dark");
+    expect(list.themes.light?.values["--surface"]).toBe("var(--palette-gray-0)");
+    const semantic = tokens.filter((t) => t.layer === "semantic").map((t) => t.name);
+    for (const theme of Object.values(list.themes)) expect(Object.keys(theme.values)).toEqual(semantic);
   });
 });
