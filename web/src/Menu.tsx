@@ -21,8 +21,18 @@ const MESSAGES: Record<Exclude<MenuState["kind"], "ready">, string> = {
 };
 
 // spec: REQ-WEB-0010
+// spec: REQ-WEB-0016
 /** The menu of the documents, or in its place why there is none. */
-export function Menu({ state, open }: { state: MenuState; open: string | null }) {
+export function Menu({
+  state,
+  open,
+  page,
+}: {
+  state: MenuState;
+  open: string | null;
+  /** The page that is open when it is not a document. */
+  page?: "structure";
+}) {
   const docs = state.kind === "ready" ? state.docs : NONE;
   // The groups that are open: that of the open document, and those the reader opens.
   const [expanded, setExpanded] = useState<string[]>(() => expandedGroups(docs, open));
@@ -60,6 +70,9 @@ export function Menu({ state, open }: { state: MenuState; open: string | null })
   }
   return (
     <nav ref={nav} data-app="menu" data-state="ready" aria-label="Documents">
+      <a data-part="structure" href="#/structure" aria-current={page === "structure" ? "page" : undefined}>
+        Structure of the project
+      </a>
       <Tree
         label="Documents"
         nodes={menuTree(state.docs)}

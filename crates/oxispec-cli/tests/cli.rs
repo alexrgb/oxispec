@@ -5151,6 +5151,73 @@ fn the_json_api_answers_the_tree_a_node_a_search_and_the_structure() {
     assert!(structure.is_object() && !structure.as_object().unwrap().is_empty());
 }
 
+// verifies: REQ-SERVE-0007.S1
+#[test]
+fn the_structure_has_the_areas_with_their_counts_and_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    project_with_two_requirements_and_an_adr(p);
+    assert_eq!(
+        run(p, &["new", "requirement", "billing", "Invoice"]).code,
+        0
+    );
+    // Billing is implemented and verified; of auth only the first requirement is.
+    std::fs::create_dir_all(p.join("src")).unwrap();
+    std::fs::write(
+        p.join("src/lib.rs"),
+        "// spec: REQ-AUTH-0001\nfn expire() {}\n// spec: REQ-BILLING-0001\nfn invoice() {}\n",
+    )
+    .unwrap();
+    std::fs::create_dir_all(p.join("tests")).unwrap();
+    std::fs::write(
+        p.join("tests/it.rs"),
+        "// verifies: REQ-AUTH-0001.S1\n#[test]\nfn a() {}\n// verifies: REQ-BILLING-0001.S1\n#[test]\nfn b() {}\n",
+    )
+    .unwrap();
+    let token = make_token(p, "web", None);
+    let server = start_server(p, &[]);
+
+    let (status, structure) = api_get(&server, &token, "/api/v1/structure");
+    assert_eq!(status, 200, "{structure}");
+    // What `spec_status` says is still there.
+    assert_eq!(structure["requirements"], 3, "{structure}");
+    let areas = structure["areas"].as_array().unwrap();
+    let names: Vec<&str> = areas.iter().map(|a| a["area"].as_str().unwrap()).collect();
+    assert_eq!(names, ["auth", "billing"], "{structure}");
+    let auth = &areas[0];
+    assert!(
+        auth["folder"].as_str().unwrap().ends_with("/auth"),
+        "{auth}"
+    );
+    assert_eq!(auth["requirements"], 2);
+    assert_eq!(auth["implemented"], 1);
+    assert_eq!(auth["scenarios"], 2);
+    assert_eq!(auth["verified"], 1);
+    assert_eq!(auth["code"], serde_json::json!(["src/lib.rs"]));
+    assert_eq!(auth["tests"], serde_json::json!(["tests/it.rs"]));
+    let billing = &areas[1];
+    assert_eq!(billing["requirements"], 1);
+    assert_eq!(billing["implemented"], 1);
+    assert_eq!(billing["scenarios"], 1);
+    assert_eq!(billing["verified"], 1);
+}
+
+// verifies: REQ-SERVE-0007.S2
+#[test]
+fn the_structure_has_no_areas_without_the_tests_module() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    project_with_two_requirements_and_an_adr(p);
+    assert_eq!(run(p, &["modules", "remove", "tests"]).code, 0);
+    let token = make_token(p, "web", None);
+    let server = start_server(p, &[]);
+
+    let (status, structure) = api_get(&server, &token, "/api/v1/structure");
+    assert_eq!(status, 200, "{structure}");
+    assert_eq!(structure["requirements"], 2, "{structure}");
+    assert!(structure.get("areas").is_none(), "{structure}");
+}
+
 // verifies: REQ-SERVE-0005.S2
 #[test]
 fn the_json_api_answers_bad_requests_and_accepts_only_get() {

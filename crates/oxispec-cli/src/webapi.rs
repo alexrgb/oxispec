@@ -12,7 +12,7 @@
 //! | `/api/v1/tree` | every node the token may read: `id`, `type`, `title`, `status`, `path` |
 //! | `/api/v1/nodes/ID` | the node, what links to it, its text and, for a full token, its code and tests |
 //! | `/api/v1/search?q=WORDS` | the hits of `oxispec search`; `type`, `status` and `limit` narrow it |
-//! | `/api/v1/structure` | the status of the project: counts and coverage |
+//! | `/api/v1/structure` | the status of the project: counts and coverage, and its `areas` |
 
 use oxispec_core::access::Policy;
 use serde_json::{Value, json};
@@ -180,10 +180,17 @@ fn structure(server: &Server, policy: &Policy) -> Reply {
     if !policy.allows_tool("spec_status") {
         return not_found();
     }
-    match from_tool(server.call("spec_status", &json!({}), policy)) {
-        Ok(status) => reply(200, status),
-        Err(reply) => reply,
+    let mut status = match from_tool(server.call("spec_status", &json!({}), policy)) {
+        Ok(status) => status,
+        Err(reply) => return reply,
+    };
+    // The areas, with their coverage and files: they come from the graph and the code, not the tool.
+    if let (Some(object), Ok(graph)) = (status.as_object_mut(), server.graph(None))
+        && let Ok(Some(areas)) = crate::areas::areas(server.root(), &graph)
+    {
+        object.insert("areas".into(), Value::Array(areas));
     }
+    reply(200, status)
 }
 
 /// `a=1&b=two%20words` as pairs, decoded.

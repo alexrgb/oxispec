@@ -1,6 +1,6 @@
 # The web app
 
-The web app is the front of oxispec in a browser. It is React and TypeScript, built with Vite, and made of a design system of tokens ([ADR-0009](../specs/adr/0009-a-web-app-served-by-oxispec.md), [ADR-0010](../specs/adr/0010-the-web-app-has-a-design-system-and-themes.md)). Today it has the design system, the components, the gallery, the server that hosts them, a menu of the documents, the page of a document and search. The structure view and translations come in the next steps of those decisions.
+The web app is the front of oxispec in a browser. It is React and TypeScript, built with Vite, and made of a design system of tokens ([ADR-0009](../specs/adr/0009-a-web-app-served-by-oxispec.md), [ADR-0010](../specs/adr/0010-the-web-app-has-a-design-system-and-themes.md)). Today it has the design system, the components, the gallery, the server that hosts them, a menu of the documents, the page of a document, search and the structure of the project. Translations come in the next step of those decisions.
 
 Using oxispec does not need Node. Node is only the tool that builds the app: the built files are committed in `crates/oxispec-cli/assets/web`, and the binary will carry them.
 
@@ -14,6 +14,13 @@ starts a server for you, on this machine only, and prints an address such as `ht
 
 - `--listen ADDRESS` chooses the address. Only a loopback one is accepted; the default, `127.0.0.1:0`, lets the system pick a port. To share the documentation with a team, use [`oxispec serve`](mcp.md#serving-many-clients-over-http), which hosts the same app and API and asks for the tokens of `oxispec token add`.
 - It needs the module `mcp`, as the API is answered by the same tools. The requests are written to the audit log (`.oxispec/server/audit.jsonl`) as they are for `serve`.
+
+## The structure of the project
+
+- **`#/structure`** (linked at the top of the menu) shows the structure the API gives: how many documents there are of each type and each status, two meters for the whole project (requirements implemented, scenarios verified) and, below, each **area**: a folder that holds requirements, with the same two meters for its own requirements, and the paths of the files of code that implement them and the files of tests that verify them. Areas with a gap come first, the least covered at the top; a full area has a plain border and one with a gap has a marked one. The numbers are those of `oxispec coverage`.
+- **Without a `tests` module** nothing is known about the code, so the page shows the counts and says so. A token that may not see the structure (a token limited to some types) is told that in words, as is one the server refuses, or a server that cannot be reached.
+- **The home page** gives an overview of the same: how many documents, requirements and scenarios, and the percent implemented and verified, with a link to the structure.
+- The areas come from `/api/v1/structure` (field `areas`, see [mcp.md](mcp.md)); the app does no counting of its own beyond adding the areas up.
 
 ## Searching
 
@@ -78,7 +85,7 @@ web/
     design/tokens.ts        reads tokens.css for the gallery and the tests
     design/themes.ts        the shipped themes, and which one to show
     themes/light|dark/      theme.css (sets the tokens) and theme.json (name, mode)
-    components/             Button, Tag, TextField, Tabs, Breadcrumb, Tree, Markdown, Pager, Hit:
+    components/             Button, Tag, TextField, Tabs, Breadcrumb, Tree, Markdown, Pager, Hit, Meter:
                             a .tsx, a .css and a .stories.tsx each
     Gallery.tsx             every story and every token, at #/gallery
     App.tsx                 the shell: the theme switch and the pages there are
@@ -88,6 +95,8 @@ web/
     searchData.ts           the marked words of a snippet, the filters, where to scroll the menu
     SearchBox.tsx           the box of the search on every page
     pages/SearchPage.tsx    the hits of a search
+    pages/StructurePage.tsx the structure of the project; pages/Home.tsx the overview
+    structureData.ts        percents, totals and the order of the areas
     menuData.ts             the menu as a tree, the neighbours of a document, the text for reading
     Menu.tsx, Layout.tsx    the menu and the page beside it
     pages/NodePage.tsx      the page of a document

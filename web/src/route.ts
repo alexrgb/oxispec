@@ -7,15 +7,18 @@ export interface SearchParams {
 export type Route =
   | { page: "home" }
   | { page: "gallery" }
+  | { page: "structure" }
   | { page: "node"; id: string }
   | ({ page: "search" } & SearchParams);
 
 // spec: REQ-WEB-0011
 // spec: REQ-WEB-0013
+// spec: REQ-WEB-0015
 /** The page an address names: `#/node/ID`, `#/search?q=...`, `#/gallery`, and home for anything else. */
 export function parseRoute(hash: string): Route {
   const path = hash.replace(/^#\/?/, "");
   if (path === "gallery") return { page: "gallery" };
+  if (path === "structure") return { page: "structure" };
   if (path === "search" || path.startsWith("search?")) {
     const params = new URLSearchParams(path.slice("search".length + 1));
     const route: Route = { page: "search", q: params.get("q") ?? "" };

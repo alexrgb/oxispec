@@ -81,7 +81,7 @@ The text of an allowed node is shown as written, so a hidden ID quoted in its pr
 | `/api/v1/tree` | every node the token may read, sorted by ID: `id`, `type`, `title`, `status`, `path` |
 | `/api/v1/nodes/ID` | what `spec_get` returns (`node`, `incoming`, `text`), and for a token that is not limited, `trace`: the code that implements the node and the tests that verify it |
 | `/api/v1/search?q=WORDS` | what `spec_search` returns; `type`, `status` and `limit` narrow it, and `+` or `%20` is a space |
-| `/api/v1/structure` | what `spec_status` returns |
+| `/api/v1/structure` | what `spec_status` returns, and `areas`: each folder that holds requirements, with `requirements`, `implemented`, `scenarios`, `verified`, and the paths of its `code` and `tests` (left out when the project has no `tests` module) |
 
 A failure is `{"error": "..."}`: 400 for an argument that is wrong, 404 for a node that does not exist, for one a limited token may not read, for a route that does not exist and, for a limited token, for `structure`, 405 with `Allow: GET` for any other method. A limited token follows the rules above: its tree and its search hold only its types, and a link to a node it may not read shows as `[restricted node]`. Each request is in the audit log with the route and the node, and not the words searched.
 

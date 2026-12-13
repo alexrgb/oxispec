@@ -93,3 +93,32 @@ export async function fetchSearch(
   const found = (await apiGet(`search?${query.toString()}`, token, get)) as { hits?: Hit[] };
   return found.hits ?? [];
 }
+
+/** One area of the project: a folder that holds requirements, with what is built and tested. */
+export interface Area {
+  area: string;
+  folder: string;
+  requirements: number;
+  implemented: number;
+  scenarios: number;
+  verified: number;
+  code: string[];
+  tests: string[];
+}
+
+/** The structure of the project. `areas` is not there when the project has no `tests` module. */
+export interface Structure {
+  nodes: number;
+  requirements: number;
+  scenarios: number;
+  links: number;
+  errors: number;
+  warnings: number;
+  types: Record<string, number>;
+  statuses: Record<string, Record<string, number>>;
+  areas?: Area[];
+}
+
+export async function fetchStructure(token: string | null, get: Fetch = fetch): Promise<Structure> {
+  return (await apiGet("structure", token, get)) as Structure;
+}

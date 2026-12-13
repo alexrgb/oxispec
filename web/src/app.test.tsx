@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { Detail, Doc, Hit as ApiHit } from "./api";
+import type { Area, Detail, Doc, Hit as ApiHit, Structure } from "./api";
 import { Layout } from "./Layout";
 import { Menu } from "./Menu";
 import { NodePage } from "./pages/NodePage";
@@ -12,6 +12,10 @@ import { SearchPage } from "./pages/SearchPage";
 import { SearchBox } from "./SearchBox";
 import { Hit } from "./components/Hit";
 import { filtersOf, highlight, scrollFor } from "./searchData";
+import { Home } from "./pages/Home";
+import { StructurePage, type StructureState } from "./pages/StructurePage";
+import { Meter } from "./components/Meter";
+import { gapsFirst, percent, statusCounts, totals, typeCounts } from "./structureData";
 
 const doc = (id: string, type: string, title: string): Doc => ({ id, type, title, status: "accepted", path: `x/${id}.md` });
 
@@ -319,5 +323,108 @@ describe("the menu is scrolled to the open document", () => {
     expect(scrollFor({ top: 1000, height: 20 }, { height: 400, scroll: 900 })).toBe(900);
     // Above the part that is shown: it comes back into the middle, never below the top.
     expect(scrollFor({ top: 100, height: 20 }, { height: 400, scroll: 900 })).toBe(0);
+  });
+});
+
+const area = (over: Partial<Area>): Area => ({
+  area: "auth",
+  folder: "specs/requirements/auth",
+  requirements: 2,
+  implemented: 2,
+  scenarios: 3,
+  verified: 3,
+  code: ["src/auth.rs"],
+  tests: ["tests/auth.rs"],
+  ...over,
+});
+
+const structure = (areas?: Area[]): Structure => ({
+  nodes: 5,
+  requirements: 3,
+  scenarios: 4,
+  links: 2,
+  errors: 0,
+  warnings: 0,
+  types: { requirement: 3, adr: 1, risk: 1 },
+  statuses: { requirement: { accepted: 2, draft: 1 }, adr: { accepted: 1 }, risk: { draft: 1 } },
+  ...(areas ? { areas } : {}),
+});
+
+const FULL = area({});
+const GAP = area({ area: "billing", folder: "specs/requirements/billing", requirements: 1, implemented: 0, scenarios: 1, verified: 0, code: [], tests: [] });
+
+describe("the structure", () => {
+  // verifies: REQ-WEB-0015.S1
+  it("has the counts, the totals as meters, and each area with its files, the one with a gap first", () => {
+    expect(parseRoute("#/structure")).toEqual({ page: "structure" });
+    expect(percent(1, 3)).toBe(33.3);
+    expect(percent(0, 0)).toBe(100);
+    expect(totals([FULL, GAP])).toEqual({ requirements: 3, implemented: 2, scenarios: 4, verified: 3 });
+    expect(gapsFirst([FULL, GAP]).map((a) => a.area)).toEqual(["billing", "auth"]);
+    expect(typeCounts(structure())).toEqual([["requirement", 3], ["adr", 1], ["risk", 1]]);
+    expect(statusCounts(structure())).toEqual([["accepted", 3], ["draft", 2]]);
+
+    const page = renderToStaticMarkup(<StructurePage state={{ kind: "ready", structure: structure([FULL, GAP]) }} />);
+    expect(page).toContain("<h3>Documents (5)</h3>");
+    expect(page).toContain('data-ui="tag" data-variant="type" data-state="requirement">requirement</span> 3');
+    expect(page).toContain('data-ui="tag" data-variant="status" data-state="draft">draft</span> 2');
+    // The totals: two of three requirements, three of four scenarios.
+    expect(page).toContain('aria-label="Requirements implemented" aria-valuemin="0" aria-valuemax="3" aria-valuenow="2"');
+    expect(page).toContain('aria-label="Scenarios verified" aria-valuemin="0" aria-valuemax="4" aria-valuenow="3"');
+    // The area with the gap is first and its meter is not full; the other is full.
+    expect(page.indexOf("billing")).toBeLessThan(page.indexOf("<strong>auth</strong>"));
+    expect(page).toContain('data-ui="meter" data-state="partial"');
+    expect(page).toContain('data-part="area" data-state="partial"');
+    expect(page).toContain('data-part="area" data-state="full"');
+    expect(page).toContain("<code>src/auth.rs</code>");
+    expect(page).toContain("<code>tests/auth.rs</code>");
+    expect(page).toContain("Code (0)");
+
+    const meter = renderToStaticMarkup(<Meter label="x" value={1} max={4} />);
+    expect(meter).toContain("width:25%");
+    expect(meter).toContain("1 / 4");
+  });
+
+  // verifies: REQ-WEB-0015.S2
+  it("has the counts alone without areas, and says in words why there is nothing", () => {
+    const alone = renderToStaticMarkup(<StructurePage state={{ kind: "ready", structure: structure() }} />);
+    expect(alone).toContain("Documents (5)");
+    expect(alone).toContain("Nothing is known about the code");
+    expect(alone).not.toContain('data-ui="meter"');
+
+    const cases: [StructureState, string][] = [
+      [{ kind: "loading" }, "Loading the structure"],
+      [{ kind: "hidden" }, "may not see the structure"],
+      [{ kind: "refused" }, "did not accept this token"],
+      [{ kind: "failed" }, "could not be reached"],
+    ];
+    for (const [state, words] of cases) {
+      const html = renderToStaticMarkup(<StructurePage state={state} />);
+      expect(html, state.kind).toContain(words);
+      expect(html).not.toContain("Documents (");
+    }
+  });
+});
+
+describe("the home page", () => {
+  // verifies: REQ-WEB-0016.S1
+  it("gives the overview with the structure, only the count without it, and the menu links to the structure", () => {
+    const withAreas = renderToStaticMarkup(<Home docs={docs} structure={{ kind: "ready", structure: structure([FULL, GAP]) }} />);
+    expect(withAreas).toContain("5 documents in this project.");
+    expect(withAreas).toContain("3 requirements, 66.6% implemented;");
+    expect(withAreas).toContain("4 scenarios, 75% verified.");
+    expect(withAreas).toContain('href="#/structure"');
+
+    for (const state of [{ kind: "ready", structure: structure() }, { kind: "hidden" }, { kind: "loading" }] as StructureState[]) {
+      const bare = renderToStaticMarkup(<Home docs={docs} structure={state} />);
+      expect(bare, state.kind).toContain("5 documents in this project.");
+      expect(bare).not.toContain("implemented;");
+      expect(bare).toContain('href="#/structure"');
+    }
+
+    const menu = renderToStaticMarkup(<Menu state={{ kind: "ready", docs }} open={null} />);
+    expect(menu).toContain('<a data-part="structure" href="#/structure">Structure of the project</a>');
+    const open = renderToStaticMarkup(<Menu state={{ kind: "ready", docs }} open={null} page="structure" />);
+    expect(open).toContain('href="#/structure" aria-current="page"');
   });
 });

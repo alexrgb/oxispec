@@ -20,6 +20,7 @@ mod adr;
 mod agents;
 mod api;
 mod architecture;
+mod areas;
 mod changes;
 mod ci;
 mod claims;
