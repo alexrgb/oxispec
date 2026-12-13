@@ -2,38 +2,23 @@ import { useEffect, useState } from "react";
 import { Button } from "./components/Button";
 import { Breadcrumb } from "./components/Breadcrumb";
 import { Gallery } from "./Gallery";
+import { Layout } from "./Layout";
+import { Menu, type MenuState } from "./Menu";
+import { NodePage, type NodeState } from "./pages/NodePage";
 import { chooseTheme, chosenTheme, currentTheme, shippedThemes, type Theme } from "./design/themes";
 import { linkThemes, loadProjectThemes, mergeThemes } from "./design/projectThemes";
-import { countDocuments } from "./api";
+import { ApiError, fetchNode, fetchTree } from "./api";
+import { parseRoute } from "./route";
 import { takeToken } from "./session";
 
 function systemDark(): boolean {
   return window.matchMedia("(prefers-color-scheme: dark)").matches;
 }
 
-/** The page the address names: `#/gallery`, and for now nothing else. */
-function pageOf(hash: string): "gallery" | "home" {
-  return hash.replace(/^#\/?/, "") === "gallery" ? "gallery" : "home";
-}
-
-/** The page of the project: how many documents the server has, or why it has not said. */
-function Home({ token }: { token: string | null }) {
-  const [state, setState] = useState<string>(token ? "Asking the server..." : "");
-  useEffect(() => {
-    if (!token) return;
-    countDocuments(token)
-      .then((n) => setState(`${n} document${n === 1 ? "" : "s"} in this project.`))
-      .catch(() => setState("The server did not accept this visit. Open the address that oxispec web printed."));
-  }, [token]);
-  return (
-    <>
-      <p>{token ? state : "Open the address that oxispec web printed, which has the token for this visit."}</p>
-      <p>
-        The documents of the project will be here. The <a href="#/gallery">gallery</a> shows what the app is
-        built from.
-      </p>
-    </>
-  );
+/** Why a request failed, as the menu and the page tell it. */
+function failure(error: unknown): "refused" | "missing" | "failed" {
+  if (error instanceof ApiError) return error.status === 401 ? "refused" : error.status === 404 ? "missing" : "failed";
+  return "failed";
 }
 
 export function App() {
@@ -51,13 +36,13 @@ export function App() {
   const [, redraw] = useState(0);
   const chosen = chosenTheme(window.localStorage, themes);
   const [dark, setDark] = useState(systemDark);
-  const [page, setPage] = useState(() => pageOf(window.location.hash));
+  const [route, setRoute] = useState(() => parseRoute(window.location.hash));
 
   useEffect(() => {
     const query = window.matchMedia("(prefers-color-scheme: dark)");
     const onChange = () => setDark(query.matches);
     query.addEventListener("change", onChange);
-    const onHash = () => setPage(pageOf(window.location.hash));
+    const onHash = () => setRoute(parseRoute(window.location.hash));
     window.addEventListener("hashchange", onHash);
     return () => {
       query.removeEventListener("change", onChange);
@@ -75,6 +60,31 @@ export function App() {
     redraw((n) => n + 1);
   };
 
+  const [menu, setMenu] = useState<MenuState>(token ? { kind: "loading" } : { kind: "no-token" });
+  useEffect(() => {
+    if (!token) return;
+    fetchTree(token)
+      .then((docs) => setMenu({ kind: "ready", docs }))
+      .catch((error: unknown) => setMenu({ kind: failure(error) === "refused" ? "refused" : "failed" }));
+  }, [token]);
+
+  const openId = route.page === "node" ? route.id : null;
+  const [node, setNode] = useState<NodeState>({ kind: "loading" });
+  useEffect(() => {
+    if (!openId || !token) return;
+    let current = true;
+    setNode({ kind: "loading" });
+    fetchNode(openId, token)
+      .then((detail) => current && setNode({ kind: "ready", detail }))
+      .catch((error: unknown) => {
+        if (current) setNode({ kind: failure(error) === "missing" ? "missing" : "failed" });
+      });
+    return () => {
+      current = false;
+    };
+  }, [openId, token]);
+
+  const docs = menu.kind === "ready" ? menu.docs : [];
   return (
     <div data-app="shell">
       <header data-app="header">
@@ -82,7 +92,7 @@ export function App() {
           <h1>oxispec</h1>
           <Breadcrumb
             items={
-              page === "gallery"
+              route.page === "gallery"
                 ? [{ label: "Home", href: "#/" }, { label: "Gallery" }]
                 : [{ label: "Home" }]
             }
@@ -99,11 +109,20 @@ export function App() {
           ))}
         </div>
       </header>
-      {page === "gallery" ? (
-        <Gallery />
-      ) : (
-        <Home token={token} />
-      )}
+      <Layout menu={<Menu state={menu} open={openId} />}>
+        {route.page === "gallery" ? (
+          <Gallery />
+        ) : route.page === "node" ? (
+          <NodePage id={route.id} docs={docs} state={token ? node : { kind: "failed" }} />
+        ) : (
+          <p>
+            {menu.kind === "ready"
+              ? `${menu.docs.length} document${menu.docs.length === 1 ? "" : "s"} in this project. Choose one in the menu.`
+              : "Choose a document in the menu when it is there."}{" "}
+            The <a href="#/gallery">gallery</a> shows what the app is built from.
+          </p>
+        )}
+      </Layout>
     </div>
   );
 }

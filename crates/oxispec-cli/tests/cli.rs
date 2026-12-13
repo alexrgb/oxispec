@@ -11352,9 +11352,9 @@ fn assets_of(page: &str) -> (String, String) {
             + marker.len();
         let rest = &page[start..];
         let path = &rest[..rest.find('"').unwrap()];
-        format!("/{}", path.trim_start_matches("./"))
+        format!("/assets/{path}")
     };
-    (find("src=\""), find("href=\""))
+    (find("src=\"./assets/"), find("href=\"./assets/"))
 }
 
 fn set_web_config(p: &Path, lines: &str) {

@@ -1,6 +1,6 @@
 # The web app
 
-The web app is the front of oxispec in a browser. It is React and TypeScript, built with Vite, and made of a design system of tokens ([ADR-0009](../specs/adr/0009-a-web-app-served-by-oxispec.md), [ADR-0010](../specs/adr/0010-the-web-app-has-a-design-system-and-themes.md)). Today it has the design system, the components, the gallery, and the server that hosts them. The menu and the pages of nodes come in the next steps of those decisions.
+The web app is the front of oxispec in a browser. It is React and TypeScript, built with Vite, and made of a design system of tokens ([ADR-0009](../specs/adr/0009-a-web-app-served-by-oxispec.md), [ADR-0010](../specs/adr/0010-the-web-app-has-a-design-system-and-themes.md)). Today it has the design system, the components, the gallery, the server that hosts them, a menu of the documents and the page of a document. Search, the structure view and translations come in the next steps of those decisions.
 
 Using oxispec does not need Node. Node is only the tool that builds the app: the built files are committed in `crates/oxispec-cli/assets/web`, and the binary will carry them.
 
@@ -14,6 +14,13 @@ starts a server for you, on this machine only, and prints an address such as `ht
 
 - `--listen ADDRESS` chooses the address. Only a loopback one is accepted; the default, `127.0.0.1:0`, lets the system pick a port. To share the documentation with a team, use [`oxispec serve`](mcp.md#serving-many-clients-over-http), which hosts the same app and API and asks for the tokens of `oxispec token add`.
 - It needs the module `mcp`, as the API is answered by the same tools. The requests are written to the audit log (`.oxispec/server/audit.jsonl`) as they are for `serve`.
+
+## Reading the documents
+
+- **The menu** is beside every page. It is the tree the API lists for your token, grouped by type (requirements first, then decisions, change sets, test cases, plans, risks, debt, the rest by name), each group with how many documents it holds and each document a link. The group of the open document is open and its document marked; the others open when you click them. With no token, a token the server refuses, no documents, or while the list is coming, the menu says so in words.
+- **A document has a page** at `#/node/ID`: its title, type and status as tags, its path, and three parts. *Text* is the file without its front matter, as formatted text (headings, lists, tables, code). *Links* are the documents it links to and those that link to it, each a link when the menu has that document. *Code and tests* are the code that implements it and the tests that verify it, with the path, the line and the function, and for a requirement each scenario with its own tests; it is there when the token may see the trace.
+- **Where you are:** the path (Home, the type, the ID) and, below, the previous and the next document of its type, in the order of the menu. A document that is not there, or that the token may not read, is said not to be here, with the menu still beside it. A link to a document the token may not read is shown as text.
+- **The text is not trusted.** It is shown as elements and never as a string of HTML: raw HTML in a document is shown as text, a link whose address would run script has no address, a link to another site opens with no way back to this page, and the content security policy of the server lets nothing load from elsewhere.
 
 ## What the server hosts
 
@@ -62,12 +69,16 @@ web/
     design/tokens.ts        reads tokens.css for the gallery and the tests
     design/themes.ts        the shipped themes, and which one to show
     themes/light|dark/      theme.css (sets the tokens) and theme.json (name, mode)
-    components/             Button, Tag, TextField, Tabs, Breadcrumb, Tree:
+    components/             Button, Tag, TextField, Tabs, Breadcrumb, Tree, Markdown, Pager:
                             a .tsx, a .css and a .stories.tsx each
     Gallery.tsx             every story and every token, at #/gallery
     App.tsx                 the shell: the theme switch and the pages there are
     session.ts              takes the token from the address
-    api.ts                  a GET to the API, with the token
+    api.ts                  a GET to the API, with the token, and the shapes of its answers
+    route.ts                the address of a page: #/node/ID, #/gallery
+    menuData.ts             the menu as a tree, the neighbours of a document, the text for reading
+    Menu.tsx, Layout.tsx    the menu and the page beside it
+    pages/NodePage.tsx      the page of a document
     design/projectThemes.ts reads themes/index.json and links the style sheets
   scripts/check-styles.ts   the check on styles
 crates/oxispec-cli/assets/web/   the built app, committed; build.rs lists it for the binary

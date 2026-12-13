@@ -7,6 +7,8 @@ import { TextField } from "./TextField";
 import { Tabs } from "./Tabs";
 import { Breadcrumb } from "./Breadcrumb";
 import { Tree } from "./Tree";
+import { Markdown } from "./Markdown";
+import { Pager } from "./Pager";
 import { Gallery, stories } from "../Gallery";
 import { tokens } from "../design/tokens";
 
@@ -30,6 +32,8 @@ const cases: Case[] = [
   { ui: "breadcrumb", element: <Breadcrumb items={[{ label: "a" }]} /> },
   { ui: "tree", element: <Tree label="t" nodes={[{ id: "a", label: "A" }]} expanded={[]} />, state: "idle" },
   { ui: "tree", element: <Tree label="t" nodes={[]} expanded={[]} />, state: "empty" },
+  { ui: "markdown", element: <Markdown text="a" />, state: "idle" },
+  { ui: "pager", element: <Pager previous={null} next={null} /> },
 ];
 
 describe("components", () => {
