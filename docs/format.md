@@ -234,6 +234,9 @@ domains:                    # optional: the domain an import gives, see profiles
   CAR: SLIDES                      # or the prefix of a source ID
 api_index:                  # optional: embed with a service, see the API guide
   embedder: { url: "http://localhost:11434/v1/embeddings", model: nomic-embed-text }
+web:                        # optional: what the web app is hosted from, see web.md
+  themes: design/themes     # a folder with one folder for each theme
+  app_dir: design/app       # another built front end, in place of the one in the binary
 ```
 
 `format` is the project format version. A project without it is read as format 1. A project with a higher number than this version knows stops with a message to upgrade oxispec.

@@ -11281,3 +11281,367 @@ fn export_goes_to_a_file_or_to_standard_output() {
             .unwrap();
     assert_eq!(written, json(&run(p, &["export"])));
 }
+
+/// A running `oxispec web`: the server, and the token in the address it printed.
+struct WebServer {
+    server: HttpServer,
+    token: String,
+    url: String,
+}
+
+fn start_web(p: &Path) -> WebServer {
+    use std::io::{BufRead, BufReader};
+    use std::process::Stdio;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_oxispec"))
+        .args(["web", "--listen", "127.0.0.1:0"])
+        .current_dir(p)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut line = String::new();
+    BufReader::new(child.stdout.take().unwrap())
+        .read_line(&mut line)
+        .unwrap();
+    let url = line.trim().to_string();
+    let rest = url
+        .strip_prefix("http://")
+        .unwrap_or_else(|| panic!("no address in {line:?}"));
+    let (addr, token) = rest.split_once("/#token=").expect("a token after #");
+    WebServer {
+        token: token.to_string(),
+        url: url.clone(),
+        server: HttpServer {
+            child,
+            addr: addr.to_string(),
+        },
+    }
+}
+
+/// One HTTP/1.1 request that gives back the status, the headers (names in lower case) and the body.
+fn http_full(
+    server: &HttpServer,
+    method: &str,
+    path: &str,
+    headers: &[(&str, &str)],
+) -> (u16, String, String) {
+    use std::io::{Read, Write};
+    let mut stream = std::net::TcpStream::connect(&server.addr).unwrap();
+    let mut request = format!("{method} {path} HTTP/1.1\r\nConnection: close\r\n");
+    if !headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("host")) {
+        request += &format!("Host: {}\r\n", server.addr);
+    }
+    for (k, v) in headers {
+        request += &format!("{k}: {v}\r\n");
+    }
+    request += "Content-Length: 0\r\n\r\n";
+    stream.write_all(request.as_bytes()).unwrap();
+    let mut reply = String::new();
+    stream.read_to_string(&mut reply).unwrap();
+    let status = reply.split(' ').nth(1).unwrap().parse().unwrap();
+    let (head, body) = reply.split_once("\r\n\r\n").unwrap_or((&reply, ""));
+    (status, head.to_ascii_lowercase(), body.to_string())
+}
+
+/// The path of the script and of the style sheet that the page of the app names.
+fn assets_of(page: &str) -> (String, String) {
+    let find = |marker: &str| {
+        let start = page
+            .find(marker)
+            .unwrap_or_else(|| panic!("{marker} in {page}"))
+            + marker.len();
+        let rest = &page[start..];
+        let path = &rest[..rest.find('"').unwrap()];
+        format!("/{}", path.trim_start_matches("./"))
+    };
+    (find("src=\""), find("href=\""))
+}
+
+fn set_web_config(p: &Path, lines: &str) {
+    let config = p.join(".oxispec/config.yaml");
+    let mut text = fs::read_to_string(&config).unwrap();
+    text.push_str(lines);
+    fs::write(config, text).unwrap();
+}
+
+// verifies: REQ-WEB-0005.S1
+#[test]
+fn web_opens_with_a_token_that_is_written_nowhere() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    project_with_two_requirements_and_an_adr(p);
+    let web = start_web(p);
+    assert!(web.token.starts_with("oxs_"), "{}", web.url);
+
+    let (status, tree) = api_get(&web.server, &web.token, "/api/v1/tree");
+    assert_eq!(status, 200, "{tree}");
+    assert_eq!(tree["nodes"].as_array().unwrap().len(), 3);
+    assert_eq!(http(&web.server, "GET", "/api/v1/tree", &[], "").0, 401);
+    let other = format!("oxs_{}", "0".repeat(64));
+    assert_eq!(api_get(&web.server, &other, "/api/v1/tree").0, 401);
+
+    // Nothing of the token is on disk, and the project has no tokens.
+    assert!(!p.join(".oxispec/server/tokens.json").exists());
+    let audit = fs::read_to_string(p.join(".oxispec/server/audit.jsonl")).unwrap();
+    assert!(audit.contains("\"principal\":\"web\""), "{audit}");
+    let mut found = Vec::new();
+    let mut stack = vec![p.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        for entry in fs::read_dir(dir).unwrap().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                stack.push(path);
+            } else if fs::read_to_string(&path).is_ok_and(|t| t.contains(&web.token)) {
+                found.push(path);
+            }
+        }
+    }
+    assert!(found.is_empty(), "{found:?}");
+}
+
+// verifies: REQ-WEB-0005.S2
+#[test]
+fn web_listens_on_this_machine_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    project_with_two_requirements_and_an_adr(p);
+    for listen in ["0.0.0.0:0", "192.0.2.1:7979"] {
+        let out = run(p, &["web", "--listen", listen]);
+        assert_eq!(out.code, 2, "{listen}: {}", out.stdout);
+        assert!(out.stderr.contains("this machine only"), "{}", out.stderr);
+        assert!(out.stderr.contains("oxispec serve"), "{}", out.stderr);
+        assert!(out.stdout.is_empty(), "{}", out.stdout);
+    }
+}
+
+// verifies: REQ-WEB-0006.S1
+#[test]
+fn the_server_hosts_the_files_of_the_app() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    project_with_two_requirements_and_an_adr(p);
+    let web = start_web(p);
+    let (status, head, page) = http_full(&web.server, "GET", "/", &[]);
+    assert_eq!(status, 200);
+    assert!(head.contains("content-type: text/html"), "{head}");
+    assert!(head.contains("cache-control: no-cache"), "{head}");
+    assert!(page.contains("<div id=\"root\">"), "{page}");
+    let (script, style) = assets_of(&page);
+
+    let (status, head, body) = http_full(&web.server, "GET", &script, &[]);
+    assert_eq!(status, 200, "{script}");
+    assert!(head.contains("content-type: text/javascript"), "{head}");
+    assert!(head.contains("immutable"), "{head}");
+    assert!(!body.is_empty());
+    let (status, head, _) = http_full(&web.server, "GET", &style, &[]);
+    assert_eq!(status, 200, "{style}");
+    assert!(head.contains("content-type: text/css"), "{head}");
+    assert_eq!(http_full(&web.server, "GET", "/index.html", &[]).0, 200);
+    assert_eq!(
+        http_full(&web.server, "GET", "/no/such/file.js", &[]).0,
+        404
+    );
+
+    // A team's server hosts the same files.
+    make_token(p, "team", None);
+    let team = start_server(p, &[]);
+    let (status, _, again) = http_full(&team, "GET", "/", &[]);
+    assert_eq!(status, 200);
+    assert_eq!(again, page);
+}
+
+// verifies: REQ-WEB-0006.S2
+#[test]
+fn the_files_have_safe_headers_and_take_only_get_and_head() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    project_with_two_requirements_and_an_adr(p);
+    let web = start_web(p);
+    let (status, head, body) = http_full(&web.server, "HEAD", "/", &[]);
+    assert_eq!(status, 200);
+    assert!(body.is_empty(), "{body}");
+    assert!(head.contains("content-length: "), "{head}");
+    for wanted in [
+        "content-security-policy: default-src 'self'",
+        "x-content-type-options: nosniff",
+        "referrer-policy: no-referrer",
+    ] {
+        assert!(head.contains(wanted), "{wanted} in {head}");
+    }
+    for method in ["POST", "DELETE"] {
+        let (status, head, _) = http_full(&web.server, method, "/", &[]);
+        assert_eq!(status, 405, "{method}");
+        assert!(head.contains("allow: get, head"), "{head}");
+    }
+    let (status, _, _) = http_full(&web.server, "GET", "/", &[("Host", "evil.example")]);
+    assert_eq!(status, 403);
+}
+
+fn project_with_a_theme(p: &Path) {
+    project_with_two_requirements_and_an_adr(p);
+    fs::create_dir_all(p.join("themes/ocean")).unwrap();
+    fs::write(
+        p.join("themes/ocean/theme.json"),
+        "{\"name\": \"Ocean\", \"mode\": \"dark\"}\n",
+    )
+    .unwrap();
+    fs::write(
+        p.join("themes/ocean/theme.css"),
+        ":root[data-theme=\"ocean\"] { --surface: #012; }\n",
+    )
+    .unwrap();
+    set_web_config(p, "web:\n  themes: themes\n");
+}
+
+// verifies: REQ-WEB-0007.S1
+#[test]
+fn the_themes_of_the_project_are_listed_and_hosted_as_they_are() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    project_with_a_theme(p);
+    fs::create_dir_all(p.join("themes/half")).unwrap();
+    let web = start_web(p);
+    let list = |web: &WebServer| -> serde_json::Value {
+        let (status, _, body) = http_full(&web.server, "GET", "/themes/index.json", &[]);
+        assert_eq!(status, 200, "{body}");
+        serde_json::from_str(&body).unwrap()
+    };
+    let first = list(&web);
+    assert_eq!(
+        first["themes"],
+        serde_json::json!([{
+            "id": "ocean", "name": "Ocean", "mode": "dark", "css": "themes/ocean/theme.css",
+        }])
+    );
+    assert_eq!(first["problems"][0]["theme"], "half");
+    assert!(
+        first["problems"][0]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("theme.json")
+    );
+
+    let (status, head, css) = http_full(&web.server, "GET", "/themes/ocean/theme.css", &[]);
+    assert_eq!(status, 200);
+    assert!(head.contains("content-type: text/css"), "{head}");
+    assert_eq!(
+        css,
+        fs::read_to_string(p.join("themes/ocean/theme.css")).unwrap()
+    );
+
+    // A theme added while the server runs is there on the next request.
+    fs::create_dir_all(p.join("themes/paper")).unwrap();
+    fs::write(p.join("themes/paper/theme.json"), "{\"mode\": \"light\"}").unwrap();
+    fs::write(p.join("themes/paper/theme.css"), ":root {}").unwrap();
+    let second = list(&web);
+    let names: Vec<&str> = second["themes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["ocean", "paper"]);
+    assert_eq!(second["themes"][1]["name"], "paper");
+}
+
+// verifies: REQ-WEB-0007.S2
+#[test]
+fn nothing_outside_the_folder_of_themes_is_served() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    project_with_a_theme(p);
+    fs::write(p.join("themes/ocean/notes.sh"), "echo hi\n").unwrap();
+    fs::write(p.join("themes/ocean/.hidden.css"), "a {}\n").unwrap();
+    fs::write(p.join("secret.css"), "a {}\n").unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(p.join("secret.css"), p.join("themes/ocean/link.css")).unwrap();
+    let web = start_web(p);
+    for path in [
+        "/themes/ocean/../../.oxispec/config.yaml",
+        "/themes/ocean/%2e%2e/%2e%2e/secret.css",
+        "/themes/%2e%2e/secret.css",
+        "/themes/ocean/..%2f..%2fsecret.css",
+        "/themes/ocean/.hidden.css",
+        "/themes/ocean/notes.sh",
+        "/themes/ocean/link.css",
+        "/themes/ocean",
+        "/themes/nope/theme.css",
+    ] {
+        assert_eq!(http_full(&web.server, "GET", path, &[]).0, 404, "{path}");
+    }
+    // With no folder in the config there is no list.
+    let bare = tempfile::tempdir().unwrap();
+    project_with_two_requirements_and_an_adr(bare.path());
+    let web = start_web(bare.path());
+    assert_eq!(
+        http_full(&web.server, "GET", "/themes/index.json", &[]).0,
+        404
+    );
+}
+
+// verifies: REQ-WEB-0008.S1
+#[test]
+fn another_front_end_replaces_the_app() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    project_with_a_theme(p);
+    fs::create_dir_all(p.join("site")).unwrap();
+    fs::write(p.join("site/index.html"), "<html>my own front end</html>").unwrap();
+    fs::write(p.join("site/app.js"), "console.log(1);\n").unwrap();
+    set_web_config(p, "  app_dir: site\n");
+    let web = start_web(p);
+    let (status, _, page) = http_full(&web.server, "GET", "/", &[]);
+    assert_eq!(status, 200);
+    assert_eq!(page, "<html>my own front end</html>");
+    let (status, head, js) = http_full(&web.server, "GET", "/app.js", &[]);
+    assert_eq!(status, 200);
+    assert!(head.contains("content-type: text/javascript"), "{head}");
+    assert_eq!(js, "console.log(1);\n");
+    assert_eq!(http_full(&web.server, "GET", "/assets/x.js", &[]).0, 404);
+    // The API and the themes are as before.
+    assert_eq!(api_get(&web.server, &web.token, "/api/v1/tree").0, 200);
+    assert_eq!(
+        http_full(&web.server, "GET", "/themes/ocean/theme.css", &[]).0,
+        200
+    );
+}
+
+// verifies: REQ-WEB-0008.S2
+#[test]
+fn a_front_end_that_will_not_do_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    project_with_two_requirements_and_an_adr(p);
+    fs::create_dir_all(p.join("empty")).unwrap();
+    set_web_config(p, "web:\n  app_dir: empty\n");
+    let out = run(p, &["web", "--listen", "127.0.0.1:0"]);
+    assert_eq!(out.code, 2, "{}", out.stdout);
+    assert!(out.stderr.contains("index.html"), "{}", out.stderr);
+
+    let outside = tempfile::tempdir().unwrap();
+    project_with_two_requirements_and_an_adr(outside.path());
+    set_web_config(outside.path(), "web:\n  app_dir: ../elsewhere\n");
+    let out = run(outside.path(), &["web", "--listen", "127.0.0.1:0"]);
+    assert_eq!(out.code, 2, "{}", out.stdout);
+    assert!(out.stderr.contains("app_dir"), "{}", out.stderr);
+
+    // Of a folder that does have a front end, only what is in it is served.
+    let good = tempfile::tempdir().unwrap();
+    let g = good.path();
+    project_with_two_requirements_and_an_adr(g);
+    fs::create_dir_all(g.join("site")).unwrap();
+    fs::write(g.join("site/index.html"), "<html></html>").unwrap();
+    fs::write(g.join("secret.js"), "x\n").unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(g.join("secret.js"), g.join("site/link.js")).unwrap();
+    set_web_config(g, "web:\n  app_dir: site\n");
+    let web = start_web(g);
+    for path in [
+        "/../secret.js",
+        "/%2e%2e/secret.js",
+        "/link.js",
+        "/.git/config",
+    ] {
+        assert_eq!(http_full(&web.server, "GET", path, &[]).0, 404, "{path}");
+    }
+}

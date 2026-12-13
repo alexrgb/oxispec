@@ -198,8 +198,13 @@ fn parse_query(query: &str) -> Vec<(String, String)> {
         .collect()
 }
 
+/// The path of a request with `%XX` undone and `+` left as it is.
+pub(crate) fn percent_decode(path: &str) -> Option<String> {
+    decode(path, false)
+}
+
 /// Undoes `%XX`, and `+` when it stands for a space. `None` when the result is not UTF-8.
-fn decode(text: &str, plus_is_space: bool) -> Option<String> {
+pub(crate) fn decode(text: &str, plus_is_space: bool) -> Option<String> {
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
