@@ -61,7 +61,7 @@ export function App() {
 
   const theme = chosen ?? currentTheme(window.localStorage, dark, themes);
   // A page to print is drawn on light paper, whatever theme the reader reads in.
-  const shownTheme = route.page === "print" ? printTheme(theme, themes) : theme;
+  const shownTheme = route.page === "print" ? printTheme(theme, themes, route.theme) : theme;
   useEffect(() => {
     document.documentElement.dataset.theme = shownTheme;
   }, [shownTheme]);
@@ -121,6 +121,8 @@ export function App() {
     if (!printing) return;
     if (!token || menu.kind === "refused") return setPrintState({ kind: menu.kind === "refused" ? "refused" : "failed" });
     if (menu.kind === "failed") return setPrintState({ kind: "failed" });
+    // Until the tree is in, nothing is known to read: the view is not ready, and not empty.
+    if (menu.kind !== "ready") return setPrintState({ kind: "loading", done: 0, total: 0 });
     const ids = printKey === "" ? [] : printKey.split("\n");
     let current = true;
     setPrintState({ kind: "loading", done: 0, total: ids.length });

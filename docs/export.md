@@ -50,3 +50,20 @@ A choice that selects nothing fails with a message and writes no document. For a
 `--out FILE` writes the document to the file, creates its folder, and prints the path. With no `--out` the document is printed on standard output.
 
 The document has a `schema_version`, and the shape above is kept as the API of [mcp.md](mcp.md) is: a field is added, not renamed or removed, within a version.
+
+## PDF
+
+```bash
+oxispec export --format pdf --out spec.pdf
+oxispec export --format pdf --functionality billing --out billing.pdf
+oxispec export --format pdf REQ-AUTH-0001 --out one.pdf --theme dark
+```
+
+The PDF is the print view of the [web app](web.md#printing-and-pdf), printed by a headless **Chrome, Chromium or Edge**. It has a cover (the name of the project, the date and the revision), a table of contents, and each node on a page of its own, in the order of the menu. Nothing is added to the program: the command serves the app on this machine, with a token of its own that lives as long as the command, has the browser open the print view, waits until it says that every node is in, prints, and stops the server and the browser. No network other than the loopback is used, nothing is left running, and nothing is written to the project. The sandbox of the browser is not turned off.
+
+- **What is printed:** every node, one node (give one ID), `--type`, or `--functionality` (the requirements in a folder of that name). More than one ID, and `--with-trace`, are refused; so is a choice that selects nothing, and a PDF with no `--out`.
+- **The browser** is the one named by `--browser PATH` (a path, or a name on the path), else by `browser:` under `web:` in `.oxispec/config.yaml`, else the first Chrome, Chromium or Edge in the usual places of the system. When there is none the command exits with code 2 and says so, and writes no file.
+- **The theme** is `--theme NAME`, a shipped theme (`light`, `dark`) or one of the project's [themes](web.md#themes-of-a-project). Without it the page is light. The margin and the size of the text are the tokens `--print-margin` and `--print-font-size` of the theme.
+- **The command reads the working tree with full access;** a token with limited types applies to the app and the API, not to this command.
+- **It gives up** when the browser does not start or the print view is not ready in two minutes, stops the browser, and writes no file. The file is written whole or not at all.
+- A browser that must run without its sandbox (a container that runs as root) is not supported by a flag; name a small program of your own that starts the browser with the flags it needs, and give that to `--browser`.

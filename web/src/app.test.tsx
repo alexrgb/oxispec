@@ -18,7 +18,7 @@ import { Meter } from "./components/Meter";
 import { PrintView, type PrintState } from "./pages/PrintView";
 import { areaOf, fromChoice, selectDocs, toChoice } from "./printData";
 import { printHref } from "./route";
-import { printTheme, type Theme } from "./design/themes";
+import { printTheme, shippedThemes, type Theme } from "./design/themes";
 import { tokens } from "./design/tokens";
 import printCss from "./pages/print.css?raw";
 import { gapsFirst, percent, statusCounts, totals, typeCounts } from "./structureData";
@@ -593,5 +593,18 @@ describe("printing a page", () => {
     expect(printTheme("night", themes)).toBe("paper");
     expect(printTheme("paper", themes)).toBe("paper");
     expect(printTheme("night", [{ name: "night", mode: "dark", css: "" }])).toBe("night");
+  });
+});
+
+describe("the theme of the print view", () => {
+  // verifies: REQ-WEB-0020.S1
+  it("is the one the address names, when there is one", () => {
+    expect(parseRoute("#/print?theme=dark")).toEqual({ page: "print", theme: "dark" });
+    expect(parseRoute("#/print?area=auth&theme=ocean")).toEqual({ page: "print", area: "auth", theme: "ocean" });
+    expect(printHref({ type: "adr", theme: "dark" })).toBe("#/print?type=adr&theme=dark");
+    expect(printTheme("light", shippedThemes, "dark")).toBe("dark");
+    // A name no theme has is as no name; and with none the page is light, whatever is read in.
+    expect(printTheme("dark", shippedThemes, "unknown")).toBe("light");
+    expect(printTheme("dark", shippedThemes, undefined)).toBe("light");
   });
 });

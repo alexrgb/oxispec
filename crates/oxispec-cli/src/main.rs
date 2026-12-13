@@ -15,6 +15,7 @@ use oxispec_core::{Finding, Graph, OUTPUT_SCHEMA_VERSION, Severity, check, id, m
 
 #[macro_use]
 mod output;
+mod pdf;
 
 mod adr;
 mod agents;
@@ -679,7 +680,7 @@ enum Command {
         /// The nodes to export. Default: every node
         ids: Vec<String>,
         /// The format of the document
-        #[arg(long, default_value = "json", value_parser = ["json"])]
+        #[arg(long, default_value = "json", value_parser = ["json", "pdf"])]
         format: String,
         /// Only nodes of this type, such as `requirement` or `adr`
         #[arg(long = "type")]
@@ -692,8 +693,17 @@ enum Command {
         #[arg(long)]
         with_trace: bool,
         /// Write the document to this file (its folder is created). Default: standard output
+        /// (not for a PDF, which needs a file)
         #[arg(long)]
         out: Option<PathBuf>,
+        /// For a PDF: the Chrome, Chromium or Edge that prints it, by path or by its name on the
+        /// path. Default: `web: browser:` of the config, else the usual places
+        #[arg(long)]
+        browser: Option<PathBuf>,
+        /// For a PDF: the theme the pages are drawn in, a shipped one or one of the project.
+        /// Default: a light page
+        #[arg(long)]
+        theme: Option<String>,
         /// Read this product of a monorepo (a folder below this project with a project of its own)
         #[arg(long)]
         product: Option<String>,
@@ -2307,24 +2317,38 @@ fn run(cli: Cli) -> Result<ExitCode> {
         }
         Command::Export {
             ids,
-            format: _,
+            format,
             ty,
             functionality,
             with_trace,
             out,
+            browser,
+            theme,
             product,
         } => {
-            export::export(
-                &scope::choose(&project_root(cli.root.as_deref())?, product.as_deref())?,
-                &export::Request {
-                    ids: &ids,
-                    ty: ty.as_deref(),
-                    functionality: functionality.as_deref(),
-                    with_trace,
-                    out: out.as_deref(),
-                },
-                cache,
-            )?;
+            let root = scope::choose(&project_root(cli.root.as_deref())?, product.as_deref())?;
+            let request = export::Request {
+                ids: &ids,
+                ty: ty.as_deref(),
+                functionality: functionality.as_deref(),
+                with_trace,
+                out: out.as_deref(),
+            };
+            if format == "pdf" {
+                pdf::export(
+                    &root,
+                    &request,
+                    &pdf::Options {
+                        browser: browser.as_deref(),
+                        theme: theme.as_deref(),
+                    },
+                    cache,
+                )?;
+            } else if browser.is_some() || theme.is_some() {
+                bail!("--browser and --theme are for --format pdf");
+            } else {
+                export::export(&root, &request, cache)?;
+            }
             Ok(ExitCode::SUCCESS)
         }
         Command::Show {

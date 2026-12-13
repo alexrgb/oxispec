@@ -42,7 +42,7 @@ fn slashed(path: &Path) -> String {
 
 // spec: REQ-EXPORT-0002
 /// The nodes asked for, in the order of their IDs.
-fn select<'a>(graph: &'a Graph, request: &Request) -> Result<Vec<&'a Node>> {
+pub fn select<'a>(graph: &'a Graph, request: &Request) -> Result<Vec<&'a Node>> {
     let mut nodes: Vec<&Node> = Vec::new();
     if request.ids.is_empty() {
         nodes.extend(&graph.nodes);

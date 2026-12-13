@@ -11,6 +11,8 @@ export interface PrintParams {
   type?: string;
   /** Open the print dialog of the browser as soon as the view is ready. */
   auto?: boolean;
+  /** Draw the view in exactly this theme. */
+  theme?: string;
 }
 
 export type Route =
@@ -41,7 +43,7 @@ export function parseRoute(hash: string): Route {
   if (path === "print" || path.startsWith("print?")) {
     const params = new URLSearchParams(path.slice("print".length + 1));
     const route: Route = { page: "print" };
-    for (const key of ["node", "area", "type"] as const) {
+    for (const key of ["node", "area", "type", "theme"] as const) {
       const value = params.get(key);
       if (value) route[key] = value;
     }
@@ -68,7 +70,7 @@ export function nodeHref(id: string): string {
 /** The address of the print view of what is chosen. */
 export function printHref(params: PrintParams): string {
   const query = new URLSearchParams();
-  for (const key of ["node", "area", "type"] as const) {
+  for (const key of ["node", "area", "type", "theme"] as const) {
     const value = params[key];
     if (value) query.set(key, value);
   }
