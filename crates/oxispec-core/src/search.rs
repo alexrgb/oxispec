@@ -1143,6 +1143,12 @@ fn pairs_in_common(index: &Index, fields: &Fields, text: &str) -> Option<Box<dyn
     )))
 }
 
+/// The text of the document between matches. Bold in the document is shown plain, so that `**`
+/// in a snippet marks a matched word and nothing else.
+fn plain(text: &str) -> String {
+    text.replace("**", "")
+}
+
 /// The fragment on one line, with the matched words in `**`.
 fn highlight(snippet: &tantivy::snippet::Snippet) -> String {
     let fragment = snippet.fragment();
@@ -1159,13 +1165,13 @@ fn highlight(snippet: &tantivy::snippet::Snippet) -> String {
         }
     }
     for range in merged {
-        out.push_str(&fragment[from..range.start]);
+        out.push_str(&plain(&fragment[from..range.start]));
         out.push_str("**");
         out.push_str(&fragment[range.clone()]);
         out.push_str("**");
         from = range.end;
     }
-    out.push_str(&fragment[from..]);
+    out.push_str(&plain(&fragment[from..]));
     out.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
@@ -1429,6 +1435,38 @@ mod tests {
         assert!(parts.len() > 2, "{}", parts.len());
         assert!(parts.iter().all(|p| p.text.len() <= CHUNK + 20));
         assert!(parts[1].line > parts[0].line);
+    }
+
+    // verifies: REQ-SEARCH-0001.S3
+    #[test]
+    fn bold_in_the_text_is_not_taken_for_a_matched_word() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        write(
+            root,
+            "specs/b.md",
+            &requirement(
+                "REQ-B-0001",
+                "draft",
+                "Cranes",
+                "The system SHALL **strongly** reject any crane that is not inspected.",
+            ),
+        );
+        let graph = Graph::load(root);
+        let (hits, _) = search(root, &graph, false, false, &query("crane")).unwrap();
+        let snippet = hits[0].snippet.as_deref().unwrap();
+        assert!(snippet.contains("**crane**"), "{snippet}");
+        assert!(snippet.contains("strongly"), "{snippet}");
+        assert!(!snippet.contains("**strongly**"), "{snippet}");
+        // Every mark is around a matched word, the name of the requirement and the text.
+        assert!(
+            snippet
+                .split("**")
+                .skip(1)
+                .step_by(2)
+                .all(|m| m.starts_with("Crane") || m == "crane"),
+            "{snippet}"
+        );
     }
 
     // verifies: REQ-SEARCH-0005.S2

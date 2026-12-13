@@ -67,3 +67,29 @@ export async function fetchTree(token: string | null, get: Fetch = fetch): Promi
 export async function fetchNode(id: string, token: string | null, get: Fetch = fetch): Promise<Detail> {
   return (await apiGet(`nodes/${encodeURIComponent(id)}`, token, get)) as Detail;
 }
+
+/** One hit of a search. A hit that is no node (a plain document) has no ID. */
+export interface Hit {
+  id: string | null;
+  title: string | null;
+  type: string | null;
+  status: string | null;
+  path: string;
+  line: number | null;
+  section: string | null;
+  snippet: string | null;
+  partial?: boolean;
+  score: number;
+}
+
+export async function fetchSearch(
+  params: { q: string; type?: string; status?: string },
+  token: string | null,
+  get: Fetch = fetch,
+): Promise<Hit[]> {
+  const query = new URLSearchParams({ q: params.q, limit: "25" });
+  if (params.type) query.set("type", params.type);
+  if (params.status) query.set("status", params.status);
+  const found = (await apiGet(`search?${query.toString()}`, token, get)) as { hits?: Hit[] };
+  return found.hits ?? [];
+}

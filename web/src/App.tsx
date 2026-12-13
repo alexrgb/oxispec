@@ -7,7 +7,9 @@ import { Menu, type MenuState } from "./Menu";
 import { NodePage, type NodeState } from "./pages/NodePage";
 import { chooseTheme, chosenTheme, currentTheme, shippedThemes, type Theme } from "./design/themes";
 import { linkThemes, loadProjectThemes, mergeThemes } from "./design/projectThemes";
-import { ApiError, fetchNode, fetchTree } from "./api";
+import { ApiError, fetchNode, fetchSearch, fetchTree } from "./api";
+import { SearchBox } from "./SearchBox";
+import { SearchPage, type SearchState } from "./pages/SearchPage";
 import { parseRoute } from "./route";
 import { takeToken } from "./session";
 
@@ -84,6 +86,23 @@ export function App() {
     };
   }, [openId, token]);
 
+  const asked = route.page === "search" ? route : null;
+  const [found, setFound] = useState<SearchState>({ kind: "loading" });
+  const [q, type, status] = [asked?.q ?? "", asked?.type, asked?.status];
+  useEffect(() => {
+    if (q.trim() === "" || !token) return;
+    let current = true;
+    setFound({ kind: "loading" });
+    fetchSearch({ q, type, status }, token)
+      .then((hits) => current && setFound({ kind: "ready", hits }))
+      .catch((error: unknown) => {
+        if (current) setFound({ kind: failure(error) === "refused" ? "refused" : "failed" });
+      });
+    return () => {
+      current = false;
+    };
+  }, [q, type, status, token]);
+
   const docs = menu.kind === "ready" ? menu.docs : [];
   return (
     <div data-app="shell">
@@ -98,6 +117,7 @@ export function App() {
             }
           />
         </div>
+        <SearchBox words={q} />
         <div data-app="theme-switch" role="group" aria-label="Theme">
           <Button variant="quiet" pressed={chosen === null} onClick={() => choose(null)}>
             System
@@ -114,6 +134,12 @@ export function App() {
           <Gallery />
         ) : route.page === "node" ? (
           <NodePage id={route.id} docs={docs} state={token ? node : { kind: "failed" }} />
+        ) : asked ? (
+          <SearchPage
+            params={asked}
+            docs={docs}
+            state={token ? found : { kind: "failed" }}
+          />
         ) : (
           <p>
             {menu.kind === "ready"
