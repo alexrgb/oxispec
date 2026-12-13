@@ -88,7 +88,7 @@ export function PrintView({ what, docs, project, date, state }: PrintViewProps) 
       <Select
         label={t("print.scope")}
         value={toChoice(what)}
-        onChange={(value) => (window.location.hash = printHref(fromChoice(value)))}
+        onChange={(value) => (window.location.hash = printHref({ ...fromChoice(value), theme: what.theme }))}
         options={choices(docs, what, {
           all: t("print.scope.all"),
           node: (id) => t("print.scope.node", { id }),

@@ -11376,9 +11376,10 @@ fn export_refuses_a_choice_that_selects_nothing() {
     assert_eq!(out.code, 2);
     assert!(out.stderr.contains("billing"), "{}", out.stderr);
     assert!(out.stderr.contains("auth"), "{}", out.stderr);
-    let out = run(p, &["export", "--format", "pdf"]);
-    assert_eq!(out.code, 2);
-    assert!(out.stderr.contains("pdf"), "{}", out.stderr);
+    // Only the formats that are built are taken.
+    let out = run(p, &["export", "--format", "docx"]);
+    assert_ne!(out.code, 0);
+    assert!(out.stderr.contains("docx"), "{}", out.stderr);
     assert!(out.stdout.is_empty(), "{}", out.stdout);
 }
 
@@ -11824,4 +11825,160 @@ fn a_front_end_that_will_not_do_is_refused() {
     ] {
         assert_eq!(http_full(&web.server, "GET", path, &[]).0, 404, "{path}");
     }
+}
+
+/// Writes a program that stands in for a browser: it leaves a mark and stops.
+#[cfg(unix)]
+fn fake_browser(dir: &Path, name: &str, mark: &Path) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let path = dir.join(name);
+    fs::write(
+        &path,
+        format!("#!/bin/sh\necho ran > '{}'\nexit 1\n", mark.display()),
+    )
+    .unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    path
+}
+
+// verifies: REQ-EXPORT-0004.S1
+#[test]
+fn a_pdf_has_a_page_for_the_cover_the_contents_and_each_node() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    project_with_two_requirements_and_an_adr(p);
+    let file = p.join("out/spec.pdf");
+    let out = run(p, &["export", "--format", "pdf", "--out", "out/spec.pdf"]);
+    if out.code == 2 && out.stderr.contains("--browser PATH") {
+        // A machine with no browser cannot make a PDF; the CI images have one.
+        eprintln!("skipped: no browser on this machine");
+        return;
+    }
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(out.stdout.contains("spec.pdf"), "{}", out.stdout);
+    let bytes = fs::read(&file).unwrap();
+    assert!(bytes.starts_with(b"%PDF-"));
+    // The pages of the document are the objects `/Type /Page`, as against `/Type /Pages`.
+    let text = String::from_utf8_lossy(&bytes);
+    let pages = text.matches("/Type /Page").count() - text.matches("/Type /Pages").count();
+    assert_eq!(pages, 5, "a cover, the contents and three nodes");
+    assert!(!file.with_extension("pdf.part").exists());
+    // The project itself has nothing new in it: no token and no audit log.
+    assert!(!p.join(".oxispec/server").exists());
+}
+
+// verifies: REQ-EXPORT-0004.S2
+#[test]
+fn a_pdf_refuses_a_choice_it_cannot_print() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    project_with_two_requirements_and_an_adr(p);
+    let cases: [(&[&str], &str); 5] = [
+        (&["export", "--format", "pdf"], "--out"),
+        (
+            &[
+                "export",
+                "--format",
+                "pdf",
+                "--out",
+                "a.pdf",
+                "REQ-AUTH-0001",
+                "REQ-AUTH-0002",
+            ],
+            "one ID",
+        ),
+        (
+            &[
+                "export",
+                "--format",
+                "pdf",
+                "--out",
+                "a.pdf",
+                "--with-trace",
+            ],
+            "--with-trace",
+        ),
+        (
+            &[
+                "export",
+                "--format",
+                "pdf",
+                "--out",
+                "a.pdf",
+                "REQ-GONE-0001",
+            ],
+            "no node with id",
+        ),
+        (
+            &[
+                "export", "--format", "pdf", "--out", "a.pdf", "--theme", "nonesuch",
+            ],
+            "no theme `nonesuch`",
+        ),
+    ];
+    for (args, words) in cases {
+        let out = run(p, args);
+        assert_eq!(out.code, 2, "{args:?}: {}", out.stdout);
+        assert!(out.stderr.contains(words), "{args:?}: {}", out.stderr);
+        assert!(!p.join("a.pdf").exists(), "{args:?}");
+    }
+    // The options of a PDF are not taken for the JSON export.
+    let out = run(p, &["export", "--theme", "dark"]);
+    assert_eq!(out.code, 2);
+    assert!(out.stderr.contains("--format pdf"), "{}", out.stderr);
+}
+
+// verifies: REQ-EXPORT-0005.S2
+#[cfg(unix)]
+#[test]
+fn the_browser_of_the_flag_runs_and_one_that_does_not_answer_leaves_no_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    project_with_two_requirements_and_an_adr(p);
+    let marks = tempfile::tempdir().unwrap();
+    let (flag_mark, config_mark) = (marks.path().join("flag"), marks.path().join("config"));
+    let flag = fake_browser(marks.path(), "from-flag", &flag_mark);
+    let configured = fake_browser(marks.path(), "from-config", &config_mark);
+    set_web_config(p, &format!("web:\n  browser: {}\n", configured.display()));
+    let out = run(
+        p,
+        &[
+            "export",
+            "--format",
+            "pdf",
+            "--out",
+            "a.pdf",
+            "--browser",
+            flag.to_str().unwrap(),
+        ],
+    );
+    assert_eq!(out.code, 2, "{}", out.stdout);
+    assert!(out.stderr.contains("did not answer"), "{}", out.stderr);
+    assert!(flag_mark.exists(), "the browser of the flag did not run");
+    assert!(
+        !config_mark.exists(),
+        "the browser of the config ran as well"
+    );
+    assert!(!p.join("a.pdf").exists());
+}
+
+// verifies: REQ-EXPORT-0005.S3
+#[cfg(unix)]
+#[test]
+fn the_browser_of_the_config_is_used_when_none_is_given() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path();
+    project_with_two_requirements_and_an_adr(p);
+    let marks = tempfile::tempdir().unwrap();
+    let mark = marks.path().join("config");
+    let configured = fake_browser(marks.path(), "from-config", &mark);
+    set_web_config(p, &format!("web:\n  browser: {}\n", configured.display()));
+    let out = run(p, &["export", "--format", "pdf", "--out", "a.pdf"]);
+    assert_eq!(out.code, 2, "{}", out.stdout);
+    assert!(
+        mark.exists(),
+        "the browser of the config did not run: {}",
+        out.stderr
+    );
+    assert!(!p.join("a.pdf").exists());
 }

@@ -22,6 +22,8 @@ starts a server for you, on this machine only, and prints an address such as `ht
 - **Save as PDF.** A button on the page of a document opens the print view of that document and the print dialog of the browser; the view has the same button. In the dialog, choose "Save as PDF" as the printer. The file is the browser's.
 - **On paper** the header, the menu, the search and the controls are hidden, and each document starts a new page. The margin and the size of the text are tokens, `--print-margin` and `--print-font-size`, in the basic layer of `tokens.css`; a theme sets its own values in its `theme.css`, like any other token. The view is drawn in a light theme whatever theme is chosen; a light theme that is chosen stays.
 - **When it is ready.** While the documents are read, the view says how many are in; when all are, it is marked `data-state="ready"` (`[data-app="print"][data-state="ready"]`), which is what a program that prints the page waits for.
+- **`theme=NAME`** in the address (`#/print?theme=dark`) draws the view in exactly that theme, whatever its mode; without it the view is light. `oxispec export --format pdf --theme NAME` uses it.
+- **A PDF from a command** is made by printing this view in a headless browser: see [export.md](export.md#pdf).
 - Not in the print yet: the code and the tests of a requirement.
 
 ## Languages
@@ -72,6 +74,7 @@ The files of the app and of the themes are not the project, so they are served t
 ```yaml
 web:
   themes: design/themes
+  browser: /usr/bin/chromium   # for `export --format pdf`; optional
 ```
 
 ```text

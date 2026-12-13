@@ -66,7 +66,7 @@ Each is its own pull request.
 
 1. `oxispec export --format json`, with the choice of nodes, and its requirements and tests. It needs no app.
 2. The print view and the button in the app, once the app has pages (steps 2 and 3 of ADR-0009).
-3. `oxispec export --format pdf`.
+3. `oxispec export --format pdf`. Built: the command serves the app with a session token while it runs, starts the browser with its DevTools port and talks to it over a WebSocket on the loopback address, waits for the print view's ready mark (`data-state="ready"`, with the style sheets and the named theme in place), and prints with the background. A PDF of one node, a type, a functionality or the whole project; `--theme` is a `theme=` in the address of the print view.
 
 ## Consequences
 

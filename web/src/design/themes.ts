@@ -41,8 +41,13 @@ export function currentTheme(store: Store, systemDark: boolean, themes: Theme[] 
 }
 
 // spec: REQ-WEB-0019
-/** The theme the print view is drawn in: a light one, the chosen one when it is light. */
-export function printTheme(name: string, themes: Theme[] = shippedThemes): string {
+// spec: REQ-WEB-0020
+/**
+ * The theme the print view is drawn in: the one the address names when there is one of that name;
+ * else a light one, the chosen one when it is light.
+ */
+export function printTheme(name: string, themes: Theme[] = shippedThemes, named?: string): string {
+  if (named && themes.some((t) => t.name === named)) return named;
   const chosen = themes.find((t) => t.name === name);
   if (chosen?.mode === "light") return name;
   return themes.find((t) => t.mode === "light")?.name ?? name;

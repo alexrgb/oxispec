@@ -15,7 +15,8 @@ use std::io::{Read, Write};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result, anyhow, bail};
 use oxispec_core::access::{Policy, Session, Store, TOKEN_PREFIX};
@@ -190,6 +191,7 @@ pub fn serve(root: &Path, options: &ServeOptions) -> Result<()> {
         options.audit_log.clone(),
         Auth::Tokens,
         &announce,
+        &AtomicBool::new(false),
     )
 }
 
@@ -223,7 +225,62 @@ pub fn web(root: &Path, options: &WebOptions) -> Result<()> {
         options.audit_log.clone(),
         Auth::Session(Session::new(&secret)),
         &announce,
+        &AtomicBool::new(false),
     )
+}
+
+// spec: REQ-EXPORT-0004
+/// Serves the app and the API on this machine only, as `oxispec web` does, while `body` runs, and
+/// stops when it is done. `body` is given the address and the token of the session. The audit log
+/// is in a folder of its own that is removed after, so that nothing is left in the project.
+pub fn with_session<T>(root: &Path, body: impl FnOnce(SocketAddr, &str) -> Result<T>) -> Result<T> {
+    let secret = new_secret()?;
+    let scratch = tempfile_dir()?;
+    let stop = AtomicBool::new(false);
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let result = std::thread::scope(|scope| {
+        let server = std::thread::Builder::new()
+            .stack_size(crate::STACK_BYTES)
+            .spawn_scoped(scope, || {
+                let announce = |bound: SocketAddr, _: &Path| {
+                    let _ = sender.send(bound);
+                };
+                let started = run(
+                    root,
+                    "127.0.0.1:0".parse().expect("an address"),
+                    true,
+                    Some(scratch.join("audit.jsonl")),
+                    Auth::Session(Session::new(&secret)),
+                    &announce,
+                    &stop,
+                );
+                // If it never listened, `body` must not wait for it.
+                drop(sender);
+                started
+            })
+            .expect("a thread can be started");
+        let outcome = match receiver.recv() {
+            Ok(addr) => body(addr, &secret),
+            Err(_) => Err(anyhow!("the server did not start")),
+        };
+        stop.store(true, Ordering::SeqCst);
+        let served = server
+            .join()
+            .unwrap_or_else(|_| Err(anyhow!("the server stopped")));
+        outcome.and_then(|value| served.map(|()| value))
+    });
+    let _ = std::fs::remove_dir_all(&scratch);
+    result
+}
+
+/// A new folder in the temporary folder of the system, for what the command alone needs.
+fn tempfile_dir() -> Result<PathBuf> {
+    let path = std::env::temp_dir().join(format!(
+        "oxispec-{}",
+        new_secret()?.trim_start_matches("oxs_")
+    ));
+    std::fs::create_dir_all(&path).with_context(|| format!("cannot create {}", path.display()))?;
+    Ok(path)
 }
 
 /// The server both commands run: the API and the MCP endpoint, and the files of the app.
@@ -235,6 +292,7 @@ fn run(
     audit_log: Option<PathBuf>,
     auth: Auth,
     announce: &dyn Fn(SocketAddr, &Path),
+    stop: &AtomicBool,
 ) -> Result<()> {
     let audit_path = audit_log.unwrap_or_else(|| root.join(".oxispec/server/audit.jsonl"));
     let audit = Audit::open(&audit_path)?;
@@ -259,8 +317,11 @@ fn run(
             std::thread::Builder::new()
                 .stack_size(crate::STACK_BYTES)
                 .spawn_scoped(scope, || {
-                    for request in http.incoming_requests() {
-                        state.handle(request);
+                    // Wake now and then to see whether the server was told to stop.
+                    while !stop.load(Ordering::SeqCst) {
+                        if let Ok(Some(request)) = http.recv_timeout(Duration::from_millis(100)) {
+                            state.handle(request);
+                        }
                     }
                 })
                 .expect("a thread can be started");

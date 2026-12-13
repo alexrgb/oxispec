@@ -204,11 +204,15 @@ pub struct WebConfig {
     /// binary. It needs an `index.html`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app_dir: Option<String>,
+    /// The browser that makes a PDF (`export --format pdf`): a Chrome, Chromium or Edge, by path
+    /// or by the name it has on the path. Without it the usual places are searched.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub browser: Option<String>,
 }
 
 impl WebConfig {
     fn is_default(&self) -> bool {
-        self.themes.is_none() && self.app_dir.is_none()
+        self.themes.is_none() && self.app_dir.is_none() && self.browser.is_none()
     }
 
     fn check(&self) -> Result<(), String> {

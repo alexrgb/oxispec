@@ -1327,11 +1327,13 @@ Usage: oxispec export [OPTIONS] [IDS]...
 ```
 
 - `<IDS>`: The nodes to export. Default: every node.
-- `--format <FORMAT>`: The format of the document. One of `json`. Default: `json`.
+- `--format <FORMAT>`: The format of the document. One of `json`, `pdf`. Default: `json`.
 - `--type <TY>`: Only nodes of this type, such as `requirement` or `adr`.
 - `--functionality <FUNCTIONALITY>`: Only the requirements of this functionality (a folder of requirements, or the domain of their IDs).
 - `--with-trace`: Add to each node the code that implements it and the tests that verify it.
-- `--out <OUT>`: Write the document to this file (its folder is created). Default: standard output.
+- `--out <OUT>`: Write the document to this file (its folder is created). Default: standard output (not for a PDF, which needs a file).
+- `--browser <BROWSER>`: For a PDF: the Chrome, Chromium or Edge that prints it, by path or by its name on the path. Default: `web: browser:` of the config, else the usual places.
+- `--theme <THEME>`: For a PDF: the theme the pages are drawn in, a shipped one or one of the project. Default: a light page.
 - `--product <PRODUCT>`: Read this product of a monorepo (a folder below this project with a project of its own).
 
 ## `oxispec show`
