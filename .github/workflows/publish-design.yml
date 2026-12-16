@@ -1,0 +1,58 @@
+name: publish-design
+
+# Called by release.yml after the GitHub Release exists. It builds the package of the design
+# system from the tag and publishes it to npm as @oxispec/design, with the version of oxispec.
+# A run that finds the version already published skips it, so a failed release can be re-run.
+
+on:
+  workflow_call:
+    inputs:
+      plan:
+        description: The release plan from dist, as JSON
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # `id-token` lets npm publish with trusted publishing, when it is set up for the package;
+    # until then the secret NPM_TOKEN is used.
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: web/.node-version
+          registry-url: 'https://registry.npmjs.org'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build the package
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+          npm run build:design
+      - name: Publish @oxispec/design
+        working-directory: web/dist-design
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          version=$(jq -r .version package.json)
+          if npm view "@oxispec/design@${version}" version >/dev/null 2>&1; then
+            echo "@oxispec/design ${version} is already on npm"
+            exit 0
+          fi
+          # With trusted publishing there is no token; an empty one would be read as a bad one.
+          if [ -z "${NODE_AUTH_TOKEN:-}" ]; then
+            unset NODE_AUTH_TOKEN
+          fi
+          npm publish --access public --provenance
