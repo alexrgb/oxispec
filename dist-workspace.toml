@@ -11,8 +11,8 @@ ci = "github"
 installers = ["shell", "powershell", "homebrew", "npm"]
 # The Homebrew tap that receives the formula
 tap = "alexrgb/homebrew-tap"
-# Run after the GitHub Release exists. `publish-crates` is .github/workflows/publish-crates.yml
-publish-jobs = ["homebrew", "npm", "./publish-crates"]
+# Run after the GitHub Release exists. `publish-crates` and `publish-design` are in .github/workflows
+publish-jobs = ["homebrew", "npm", "./publish-crates", "./publish-design"]
 # Sign the archives with GitHub build provenance
 github-attestations = true
 # Install to $CARGO_HOME/bin, and leave updating to the package manager
@@ -21,7 +21,7 @@ install-updater = false
 # Target platforms to build apps for (Rust target-triple syntax)
 targets = ["aarch64-apple-darwin", "aarch64-unknown-linux-gnu", "x86_64-apple-darwin", "x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"]
 # The crates.io job checks out the code, so it needs to read the repository
-github-custom-job-permissions = { "publish-crates" = { contents = "read" } }
+github-custom-job-permissions = { "publish-crates" = { contents = "read" }, "publish-design" = { contents = "read", id-token = "write" } }
 # GitHub does not offer the default `macos-14` runner to this account (the job fails with "configuration is not supported"),
 # and a job on `macos-latest` often waits for a runner until it is cancelled. Build for Apple silicon on the Intel runner that
 # x86_64-apple-darwin gets quickly; Rust on macOS builds for both.

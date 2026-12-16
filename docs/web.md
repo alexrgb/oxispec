@@ -121,7 +121,7 @@ The package holds:
 - `@oxispec/design/tokens.json`: the list of tokens, as `web theme init` reads it.
 - `@oxispec/design`: the React components (`Button`, `Tag`, `Tree`, `Tabs`, `Select`, `TextField`, `Markdown`, ...), as source with their styles, so your bundler builds them with the rest of your app. They need React 19, and every colour, size and space in them is a token, so a theme changes them.
 
-It is built from the sources of the app by `npm run build:design` in `web/` (the folder `web/dist-design`, which is not committed). The tests of the repository build it and check that every file it imports is in it. It is published by the owner of the `@oxispec` scope on npm; the release does not do it by itself.
+It is built from the sources of the app by `npm run build:design` in `web/` (the folder `web/dist-design`, which is not committed). The tests of the repository build it and check that every file it imports is in it. The release publishes it: the job `publish-design` (`.github/workflows/publish-design.yml`) builds it from the tag and runs `npm publish` with the same version as oxispec, and skips a version that is already on npm, so a failed release can be run again. It uses the secret `NPM_TOKEN`, or trusted publishing once that is set up for the package on npm. The first version of the package has to exist on npm before trusted publishing can be set up for it, so the owner publishes that one by hand.
 
 ## Another front end
 
